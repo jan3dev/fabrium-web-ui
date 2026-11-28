@@ -122,7 +122,9 @@ function hookScript(
   var CHANNEL = ${JSON.stringify(channel)};
   var NEEDS = ${JSON.stringify(needs)};
   var M = ${JSON.stringify(PreviewMessage)};
-  function send(type, detail){ try { parent.postMessage({ type: type, channel: CHANNEL, detail: detail }, '*'); } catch (e) {} }
+  /* Taken before agent code runs: window.parent is replaceable, so a later lookup can be shadowed. */
+  var PARENT = window.parent;
+  function send(type, detail){ try { PARENT.postMessage({ type: type, channel: CHANNEL, detail: detail }, '*'); } catch (e) {} }
   function fail(message, stack){ send(M.error, { message: String(message), stack: stack }); }
   function boot(){ try { if (typeof window.__fabriumArtifactBoot === 'function') window.__fabriumArtifactBoot(); } catch (err) { fail(err && err.message ? err.message : String(err), err && err.stack); } }
   window.addEventListener('error', function(ev){ fail(ev && ev.message ? ev.message : 'Script error', ev && ev.error && ev.error.stack); });
@@ -285,7 +287,7 @@ ${canvas && !print ? editorRuntime() : ""}
   }, true);
   function inject(source){ var el = document.createElement('script'); el.textContent = source; (document.head || document.documentElement).appendChild(el); el.remove(); }
   window.addEventListener('message', function(ev){
-    if (ev.source !== window.parent) return;
+    if (ev.source !== PARENT) return;
     var data = ev.data;
     if (!data || data.channel !== CHANNEL) return;
     if (data.type === M.pick) { setPick(!!(data.detail && data.detail.on)); return; }

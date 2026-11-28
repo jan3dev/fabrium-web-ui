@@ -247,12 +247,16 @@ describe("op validator", () => {
   it("counts frame ops only during or just after a real user activation", () => {
     const gate = gestureGate(10_000);
     // A script posting on load, or long after the last gesture: ignored.
-    expect(gate(false, 0)).toBe(false);
-    expect(gate(false, 60_000)).toBe(false);
-    // While the browser reports activation, and for the grace after it (a long drag).
-    expect(gate(true, 100_000)).toBe(true);
-    expect(gate(false, 108_000)).toBe(true);
-    expect(gate(false, 110_001)).toBe(false);
+    expect(gate.check(false, 0)).toBe(false);
+    expect(gate.check(false, 60_000)).toBe(false);
+    // While the browser reports activation in the frame, and for the grace after it (a long drag).
+    expect(gate.check(true, 100_000)).toBe(true);
+    expect(gate.check(false, 108_000)).toBe(true);
+    expect(gate.check(false, 110_001)).toBe(false);
+    // A click or key in the app outside the frame (the composer) ends the grace at once.
+    expect(gate.check(true, 120_000)).toBe(true);
+    gate.reset();
+    expect(gate.check(false, 120_100)).toBe(false);
   });
 });
 

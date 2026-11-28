@@ -168,8 +168,10 @@ export function ArtifactPreview({
       } | null;
       if (!data || typeof data !== "object" || data.channel !== channel) return;
       const detail = (data.detail ?? {}) as Record<string, unknown>;
-      // Every message renews the grace after a real activation; only ops and keys need it.
-      const userActive = gate.current(navigator.userActivation?.isActive === true, Date.now());
+      // Every message renews the grace after a real activation in the frame; only ops and keys need it.
+      // Focus tells the frame's gestures from the parent's: typing in the composer activates the page too.
+      const inFrame = navigator.userActivation?.isActive === true && document.activeElement === ref.current;
+      const userActive = gate.current.check(inFrame, Date.now());
       if (data.type === PreviewMessage.error) {
         handlers.current.onError(detail);
       } else if (data.type === PreviewMessage.openLink) {
@@ -225,8 +227,16 @@ export function ArtifactPreview({
         );
       }
     }
+    // The parent's own pointer and key events: the frame's never reach this document.
+    const reset = () => gate.current.reset();
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    window.addEventListener("pointerdown", reset, true);
+    window.addEventListener("keydown", reset, true);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("pointerdown", reset, true);
+      window.removeEventListener("keydown", reset, true);
+    };
   }, [channel, kind]);
 
   return (
@@ -245,7 +255,8 @@ export function ArtifactPreview({
 /**
  * The PDF export: an invisible frame with the print document (`buildArtifactSrcdoc(…, true)`)
  * that opens the print dialog itself. The only frame with `allow-modals`; `onDone` once the
- * dialog closes, so the caller unmounts it.
+ * dialog closes, so the caller unmounts it. The frame is untrusted and may never say so: the
+ * user's next click or key in the app also ends it (the open dialog holds those back).
  */
 export function PrintFrame({ srcdoc, channel, onDone }: { srcdoc: string; channel: string; onDone: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -257,8 +268,15 @@ export function PrintFrame({ srcdoc, channel, onDone }: { srcdoc: string; channe
       if (ref.current && event.source === ref.current.contentWindow && data?.channel === channel && data.type === PreviewMessage.printed)
         done.current();
     }
+    const onInput = () => done.current();
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    window.addEventListener("pointerdown", onInput, true);
+    window.addEventListener("keydown", onInput, true);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("pointerdown", onInput, true);
+      window.removeEventListener("keydown", onInput, true);
+    };
   }, [channel]);
   return (
     <iframe

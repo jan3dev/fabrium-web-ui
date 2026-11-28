@@ -750,16 +750,23 @@ function readOrigin(raw: unknown): CanvasSelection["origin"] {
 
 /**
  * Ops and keys from the frame save as the user's edit, but agent scripts run in the same
- * frame as the editor. So they count only while the user is active: during the browser's
- * transient activation (a frame script cannot fake it; activation in the frame reaches the
- * parent), or `grace` ms after the parent last saw it, which covers a long drag.
+ * frame as the editor. So they count only while the user works in the frame: during the
+ * browser's transient activation with the frame focused (a frame script cannot fake it;
+ * activation in the frame reaches the parent), or `grace` ms after, which covers a long drag.
+ * A gesture in the parent outside the frame (the composer) activates the page too, so it resets the gate.
  */
 export function gestureGate(grace = 10_000) {
   let seen = -Infinity;
-  /** Call on every frame message, with `navigator.userActivation.isActive`; true when an op may count. */
-  return (active: boolean, now: number): boolean => {
-    if (active) seen = now;
-    return now - seen <= grace;
+  return {
+    /** On every frame message: `inFrame` is `navigator.userActivation.isActive` while the frame has focus. */
+    check(inFrame: boolean, now: number): boolean {
+      if (inFrame) seen = now;
+      return now - seen <= grace;
+    },
+    /** A pointer or key event in the parent document, which never sees the frame's own. */
+    reset(): void {
+      seen = -Infinity;
+    },
   };
 }
 
