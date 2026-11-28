@@ -156,17 +156,24 @@ function list<T>(raw: unknown, read: (item: Raw) => T | null): T[] {
   return out;
 }
 
+/** The token an item shows as, or null when it does not fit. Edits use it to find the same item. */
+export function readToken(item: Raw): DesignToken | null {
+  const rawName = field(item, "name", LIMITS.name, true);
+  const value = field(item, "value", LIMITS.value, true);
+  const description = field(item, "description", LIMITS.description, false);
+  const name = rawName === undefined ? "" : tokenName(rawName);
+  if (!name || value === undefined || description === undefined) return null;
+  return description ? { name, value, description } : { name, value };
+}
+
 function tokens(raw: unknown): DesignToken[] {
   const seen = new Set<string>();
   return list(raw, (item) => {
-    const rawName = field(item, "name", LIMITS.name, true);
-    const value = field(item, "value", LIMITS.value, true);
-    const description = field(item, "description", LIMITS.description, false);
-    const name = rawName === undefined ? "" : tokenName(rawName);
+    const token = readToken(item);
     // Ids must stay unique: the first token of a name wins.
-    if (!name || value === undefined || description === undefined || seen.has(name)) return null;
-    seen.add(name);
-    return description ? { name, value, description } : { name, value };
+    if (!token || seen.has(token.name)) return null;
+    seen.add(token.name);
+    return token;
   });
 }
 

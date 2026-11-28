@@ -240,6 +240,18 @@ describe("design-system edits", () => {
     expect(setTokenField(DS, "colors", "brand-blue", "value", "  ")).toBe(DS);
   });
 
+  it("edits the token the page shows, not an earlier item that does not fit", () => {
+    const src = JSON.stringify({ colors: [{ name: "brand", value: 12 }, { name: "Brand", value: "#ffffff" }] });
+    expect(parseDesignSystem(setTokenField(src, "colors", "brand", "description", "main"))!.colors[0]).toEqual({
+      name: "brand",
+      value: "#ffffff",
+      description: "main",
+    });
+    expect(parseDesignSystem(addToken(src, "colors", "brand", "#000000"))!.colors).toEqual([
+      { name: "brand", value: "#000000" },
+    ]);
+  });
+
   it("adds a value, or replaces one of the same name", () => {
     expect(parseDesignSystem(addToken(DS, "spacing", "sm", "8px"))!.spacing).toEqual([{ name: "sm", value: "8px" }]);
     expect(parseDesignSystem(addToken(DS, "colors", "Ink", "gray"))!.colors[1]).toEqual({ name: "ink", value: "gray" });

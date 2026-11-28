@@ -1,5 +1,5 @@
 import { lineDiff } from "@/lib/line-diff";
-import { isObject, LIMITS, type Raw, type TokenSection, tokenName } from "./design-system";
+import { isObject, LIMITS, type Raw, readToken, type TokenSection, tokenName } from "./design-system";
 import { DEFAULT_SLIDE_SIZE, FRAME_SIZE, type FrameKind, MAX_NAME, MAX_NOTES, type SlideSize } from "./frames";
 import { clampDuration } from "./motion";
 
@@ -354,9 +354,10 @@ function editJson(text: string, edit: (data: Raw) => void): string {
   return jsonLike(text, data);
 }
 
+/** The item the page shows for this name: the first that fits, as `parseDesignSystem` picks it. */
 const findToken = (data: Raw, section: TokenSection, name: string) =>
   (Array.isArray(data[section]) ? (data[section] as unknown[]) : []).find(
-    (t): t is Raw => isObject(t) && typeof t.name === "string" && tokenName(t.name) === name,
+    (t): t is Raw => isObject(t) && readToken(t)?.name === name,
   );
 
 const setText = (item: Raw, key: string, value: string, max: number) => {
