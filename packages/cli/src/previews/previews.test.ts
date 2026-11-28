@@ -1,5 +1,6 @@
 import { createServer, request, type IncomingMessage, type Server } from 'node:http'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connect, type AddressInfo, type Socket } from 'node:net'
@@ -324,6 +325,12 @@ describe('PreviewSupervisor', () => {
     writeFileSync(join(dir, 'native', 'package.json'), JSON.stringify({ dependencies: { 'react-native-web': '0.21.0' } }))
     await supervisor.restartById(AGENT, 'native')
     expect(webOf('native')).toBe(true)
+    // A FIFO, directly or behind a symlink, never blocks the daemon: it reads as "has web".
+    mkdirSync(join(dir, 'fifo'))
+    execFileSync('mkfifo', [join(dir, 'fifo', 'pipe')])
+    symlinkSync('pipe', join(dir, 'fifo', 'package.json'))
+    await supervisor.start(caller, { name: 'fifo', kind: 'expo', command: 'true', cwd: 'fifo' })
+    expect(webOf('fifo')).toBe(true)
 
     await expect(supervisor.start({ ...caller, threadId: '' }, { name: 'x', command: 'true' })).rejects.toThrow(/threads/)
     // The app runs inside the workdir, with no loader or shell variables from the model.

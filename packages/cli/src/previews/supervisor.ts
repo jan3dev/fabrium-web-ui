@@ -1,7 +1,7 @@
 // Workstation side: runs the agents' preview apps (PREVIEWS_SPEC.md §4.1, §4.2).
 // The daemon owns the process so the app outlives the agent's turn.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve, sep } from 'node:path'
 import type { PreviewCallerRef } from '@zooid/context-mcp'
@@ -29,16 +29,20 @@ const RESERVED_ENV_RE = /^(PATH|HOME|PORT|SHELL|ENV|BASH_ENV|NODE_OPTIONS|LD_\w*
  * Expo serves a web build only with react-native-web installed (spec §3.8). Without a readable
  * package.json, assume it does: the frame then shows what Metro answers.
  * The agent controls the file: a FIFO or `/dev/zero` behind it would block the daemon, so only a small regular file is read.
+ * One non-blocking open, checked through its descriptor: a path checked and then opened again can be swapped in between.
  */
 function expoHasWeb(cwd: string): boolean {
+  let fd: number | undefined
   try {
-    const file = join(cwd, 'package.json')
-    const stat = statSync(file)
+    fd = openSync(join(cwd, 'package.json'), constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
+    const stat = fstatSync(fd)
     if (!stat.isFile() || stat.size > 1_000_000) return true
-    const pkg = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Record<string, unknown> | undefined>
+    const pkg = JSON.parse(readFileSync(fd, 'utf8')) as Record<string, Record<string, unknown> | undefined>
     return Boolean(pkg.dependencies?.['react-native-web'] ?? pkg.devDependencies?.['react-native-web'])
   } catch {
     return true
+  } finally {
+    if (fd !== undefined) closeSync(fd)
   }
 }
 
