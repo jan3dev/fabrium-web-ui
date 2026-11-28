@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Locator, Page } from "@playwright/test";
 import type { AxeResults } from "axe-core";
@@ -16,7 +17,9 @@ import {
 } from "../test/vm-fixtures";
 import { HS_URL, expect, test } from "./fixtures/daemon-impersonator";
 
-const AXE_PATH = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+// Injected with evaluate, not addScriptTag: Playwright fails addScriptTag on any console error that names
+// CSP, and every artifact frame logs one (Chromium does not know the `webrtc` directive of PREVIEW_CSP).
+const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const BLOCKING = new Set(["serious", "critical"]);
 
 // One VM per look of /vm: each state tone, Confidential, expired setup, no IP, no agent, two agents,
@@ -94,7 +97,7 @@ async function axePass(page: Page): Promise<Map<string, string>> {
  * out mid-run reads as empty, so a hit counts only if a second pass repeats it.
  */
 async function seriousViolations(page: Page): Promise<string[]> {
-  await page.addScriptTag({ path: AXE_PATH });
+  await page.evaluate(AXE_SOURCE);
   const first = await axePass(page);
   if (first.size === 0) return [];
   await page.waitForTimeout(1000);
