@@ -197,7 +197,7 @@ export class PreviewSupervisor {
     const entry = await this.serial(key, async () => {
       const previous = this.entries.get(key)
       if (previous) await this.kill(previous)
-      const port = input.port ?? previous?.port ?? (await this.freePort())
+      const port = await this.portFor(key, input.port, previous?.port)
       const entry: Entry = {
         agentName: caller.agentName,
         port,
@@ -506,6 +506,20 @@ export class PreviewSupervisor {
       this.entries.delete(k)
       this.deps.onRemove?.(e.state.agent_id, e.state.name)
     }
+  }
+
+  /**
+   * Readiness trusts any listener on the port, so the port must be this preview's alone: an explicit
+   * port that is taken is refused; a previous port that is taken is swapped for a free one.
+   * ponytail: free at spawn, not owned by the child; checking the child's process tree would close the race.
+   */
+  private async portFor(key: string, explicit: number | undefined, previous: number | undefined): Promise<number> {
+    const port = explicit ?? previous
+    if (port === undefined) return this.freePort()
+    const taken = [...this.entries].some(([k, e]) => k !== key && e.port === port)
+    if (!taken && (await portFree(port))) return port
+    if (explicit !== undefined) throw new Error(`port_in_use: port ${port} is in use. Leave port out to get a free one.`)
+    return this.freePort()
   }
 
   private async freePort(): Promise<number> {

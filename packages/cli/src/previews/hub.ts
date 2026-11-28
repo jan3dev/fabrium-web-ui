@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { bearerToken } from '../fabrium-api/auth.js'
+import { ApiError } from '../fabrium-api/errors.js'
 import { stateEvent, whoami, type MatrixConn } from '../fabrium-api/matrix.js'
 import {
   LOG_LIMIT,
@@ -316,8 +317,13 @@ export class PreviewHub {
     const hit = this.members.get(key)
     if (hit && now < hit.until) return hit.check
     for (const [k, v] of this.members) if (v.until <= now) this.members.delete(k)
+    // 403: the agent left or was kicked, so this preview is stale. Other errors still reject.
     const check = stateEvent(this.deps.conn, token, preview.room_id, 'm.room.member', userId, preview.agent_id).then(
       (m) => m?.membership === 'join',
+      (err: unknown) => {
+        if (err instanceof ApiError && err.body.error === 'homeserver answered 403') return false
+        throw err
+      },
     )
     const entry = { until: now + MEMBER_TTL_MS, check }
     this.members.set(key, entry)

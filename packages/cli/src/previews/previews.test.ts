@@ -34,6 +34,8 @@ const fakeFetch = (async (input: string | URL, init?: RequestInit) => {
   const member = /\/state\/m\.room\.member\/(.+)$/.exec(decodeURIComponent(url.pathname))?.[1]
   // Membership is read as the preview's agent, with its workstation's token.
   if (member && url.searchParams.get('user_id') === AGENT) {
+    // The agent was kicked from the room of @kicked's read: the homeserver forbids it.
+    if (member === '@kicked:test') return new Response('{}', { status: 403 })
     return JOINED.has(member) ? Response.json({ membership: 'join' }) : new Response('{}', { status: 404 })
   }
   return new Response('{}', { status: 404 })
@@ -164,6 +166,8 @@ describe('preview tunnel and gateway', () => {
     closers.push(() => tunnel.close())
     await until(() => hub.get(AGENT, 'todo-app')?.status === 'running')
     expect(hub.log(AGENT, 'todo-app', 0)).toEqual({ offset: 17, text: 'ready in 300 ms\n', reset: true })
+    // A room the agent can no longer read hides its preview instead of failing the room's list.
+    await expect(hub.isMember('@kicked:test', state)).resolves.toBe(false)
 
     // A token for another agent is refused.
     tunnel.send({ t: 'state', preview: { ...state, agent_id: '@other:test' } })
@@ -329,6 +333,17 @@ describe('PreviewSupervisor', () => {
       supervisor.start(caller, { name: 'x', command: 'true', env: { LD_PRELOAD: '/tmp/x.so' } }),
     ).rejects.toThrow(/invalid_env: LD_PRELOAD/)
     await expect(supervisor.start(caller, { name: 'Bad Name', command: 'true' })).rejects.toThrow(/invalid_name/)
+
+    // An explicit port must be free and no other preview's: readiness trusts any listener.
+    const other = await supervisor.start(caller, { name: 'other', command: app })
+    await expect(
+      supervisor.start({ ...caller, channelId: '!other:test' }, { name: 'clash', command: 'sleep 30', port: other.port }),
+    ).rejects.toThrow(/port_in_use/)
+    const busy = createServer()
+    const busyPort = await listen(busy)
+    closers.push(() => busy.close())
+    await expect(supervisor.start(caller, { name: 'clash', command: 'sleep 30', port: busyPort })).rejects.toThrow(/port_in_use/)
+    await supervisor.stop(caller, { name: 'other' })
   })
 
   it('sets the agent cursor, checks it, and clears it once', () => {
