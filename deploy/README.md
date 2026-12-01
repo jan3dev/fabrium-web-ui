@@ -7,7 +7,7 @@ Everything an instance runs comes from this repo as one Docker Compose project
 |---|---|---|
 | `tuwunel` | `ghcr.io/matrix-construct/tuwunel` pinned by digest | Matrix homeserver (chats, accounts, rooms). |
 | `zooid` | `fabrium-zooid:<git sha>`, built from `deploy/Dockerfile` | The daemon (`zooid start`). Starts one container per agent through the engine socket (podman's Docker-compatible socket on a box, Docker's on a laptop). |
-| `web` | `fabrium-web:<git sha>`, built from `deploy/Dockerfile` | Caddy serving `packages/web/dist`, `/config.json`, and proxying `/_matrix/*` to Tuwunel and `/_fabrium/*` to the daemon ([VM management](#vm-management-from-the-web-ui)), and the preview domain to the daemon when it is set ([Live app previews](#live-app-previews)). HTTPS is automatic for a public domain. |
+| `web` | `fabrium-web:<git sha>`, built from `deploy/Dockerfile` | Caddy serving `packages/web/dist`, `/config.json`, and proxying `/_matrix/*` to Tuwunel, `/_fabrium/*` to the daemon ([VM management](#vm-management-from-the-web-ui)), and `/_factory/*` to the software factory ([Software factory](#software-factory)), and the preview domain to the daemon when it is set ([Live app previews](#live-app-previews)). HTTPS is automatic for a public domain. |
 
 Per-instance state lives outside the repo, under `ZOOID_HOME` (default `~/zooid`):
 
@@ -862,3 +862,14 @@ permission prompts. To allow only some agents, use `previews: { agents: [<name>]
 2. Run `deploy/deploy.sh`. The web UI hides previews, and the preview site and its CSP entry are gone.
 3. Optional: set `previews: false` on the VMs. Until then their apps keep running, and their tunnels retry
    against a box that refuses them.
+
+## Software factory
+
+The [software factory](https://github.com/emjshrx/fabrium-software-factory) receives the GitHub App webhooks of
+the agent factory. It is a separate compose project, not a service of this one. Its `compose.zooid.yaml` puts
+its `software-factory` container on this project's network, `fabrium_default`, and Caddy sends
+`https://<SITE_ADDRESS>/_factory/*` to it with the prefix stripped. The App webhook URL is
+`https://<SITE_ADDRESS>/_factory/v1/github/webhook`.
+
+The route answers `502` while the factory does not run; nothing else depends on it. The deploy steps are in
+`docs/tech/agent-factory/deploy-runbook.md` of the factory repo.
