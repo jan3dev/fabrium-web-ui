@@ -96,8 +96,15 @@ if [ -n "$PREVIEW_DOMAIN" ]; then
       die "PREVIEW_DOMAIN must be a separate domain, not on the site of $h"
   done
   CADDY_ENV="$ZOOID_HOME/caddy.env"
-  grep -Eq '^PREVIEW_DNS_TOKEN=.' "$CADDY_ENV" 2>/dev/null ||
-    die "PREVIEW_DOMAIN needs $CADDY_ENV with PREVIEW_DNS_TOKEN=<api token of the DNS provider>"
+  case "$PREVIEW_DNS_PROVIDER" in
+    route53 | route53@*)
+      # Keys only: an instance role would need IMDS hop limit 2, which agent containers could reach too.
+      { grep -Eq '^AWS_ACCESS_KEY_ID=.' "$CADDY_ENV" && grep -Eq '^AWS_SECRET_ACCESS_KEY=.' "$CADDY_ENV"; } 2>/dev/null ||
+        die "PREVIEW_DNS_PROVIDER=route53 needs $CADDY_ENV with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY" ;;
+    *)
+      grep -Eq '^PREVIEW_DNS_TOKEN=.' "$CADDY_ENV" 2>/dev/null ||
+        die "PREVIEW_DOMAIN needs $CADDY_ENV with PREVIEW_DNS_TOKEN=<api token of the DNS provider>" ;;
+  esac
   [ "$(file_mode "$CADDY_ENV")" = "600" ] || { warn "$CADDY_ENV mode is not 600; fixing"; chmod 600 "$CADDY_ENV"; }
 else
   # Overrides .env in compose: no xcaddy build for a provider without a domain.
