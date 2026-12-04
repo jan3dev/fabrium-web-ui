@@ -1,0 +1,44 @@
+name: factory-ci
+
+# The software factory dispatches work onto factory/<issue> branches and
+# reads the check suites of the branch head. This workflow gives those
+# branches the same checks as the build-test job in ci.yml; it does not run
+# on main or on PRs. Infra and e2e tiers stay off factory branches.
+on:
+  push:
+    branches: ['factory/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Web design guard
+        run: pnpm -C packages/web lint
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test:ci
+
+      - name: Socket tier tests
+        run: pnpm test:socket
