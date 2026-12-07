@@ -20,3 +20,4 @@ examples
 *.tgz
 deploy/**
 !deploy/Caddyfile
+!deploy/Caddyfile.previews

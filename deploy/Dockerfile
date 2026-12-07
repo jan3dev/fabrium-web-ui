@@ -76,6 +76,6 @@ RUN --mount=type=bind,source=deploy/Caddyfile.previews,target=/tmp/Caddyfile.pre
     mkdir -p /etc/caddy/sites \
  && if [ -n "$PREVIEW_DOMAIN" ]; then \
       sed -e "s|__PREVIEW_DOMAIN__|$PREVIEW_DOMAIN|" -e "s|__DNS_PROVIDER__|${PREVIEW_DNS_PROVIDER%%@*}|" \
-        -e "s|dns route53 {env.PREVIEW_DNS_TOKEN}|dns route53|" \
+        -e "s|dns route53 {env.PREVIEW_DNS_TOKEN}|dns route53 {\n\t\t\twait_for_route53_sync true\n\t\t}|" \
         /tmp/Caddyfile.previews >/etc/caddy/sites/previews.caddy; \
     fi

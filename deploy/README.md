@@ -822,6 +822,8 @@ reaches it only with IMDS hop limit 2, and then the agent containers reach it to
 (default `us-east-1`). Give the user only these actions: `route53:ChangeResourceRecordSets` and
 `route53:ListResourceRecordSets` on `arn:aws:route53:::hostedzone/<zone id>`, `route53:GetChange` on
 `arn:aws:route53:::change/*`, and `route53:ListHostedZones` and `route53:ListHostedZonesByName` on `*`.
+The build turns on `wait_for_route53_sync`, which polls `GetChange`: without it, Let's Encrypt checks the TXT record
+before it reaches the Route 53 name servers, and the certificate fails with "No TXT record found".
 
 The token goes in its own file, `${ZOOID_HOME}/caddy.env` (mode 600), which only the `web` container reads.
 Never put it in `.env`: the daemon gets every key of `.env`, and agents inherit the daemon's environment.
