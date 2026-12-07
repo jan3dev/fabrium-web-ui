@@ -12,6 +12,12 @@
 		reverse_proxy zooid:{$APPSERVICE_PORT:9000}
 	}
 
+	# The software factory (GitHub App webhooks), a separate compose project on the
+	# fabrium_default network. Answers 502 while it does not run.
+	handle_path /_factory/* {
+		reverse_proxy software-factory:8080
+	}
+
 	handle /_matrix/* {
 		reverse_proxy tuwunel:8448
 	}
