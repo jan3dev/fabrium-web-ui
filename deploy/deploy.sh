@@ -12,18 +12,22 @@ NO_PULL=0
 NO_BUILD=0
 REFRESH_AGENTS=0
 REF=""
+FACTORY_REF=""
 
 usage() {
   cat <<USAGE
 Usage: deploy/deploy.sh [--no-pull] [--no-build] [--refresh-agent-images] [--ref <branch>] [-h]
+       deploy/deploy.sh --factory <commit> [--no-pull]
 
   --no-pull               skip git fetch and pull
   --no-build              skip docker compose build (images must exist)
   --refresh-agent-images  docker pull the ghcr.io/zooid-ai/agent-* images (:latest)
   --ref <branch>          check out this branch before pulling
+  --factory <commit>      deploy only the software factory at this commit; leaves this stack alone
   -h                      show this help
 
-Environment: ZOOID_HOME (default \$HOME/zooid), CONTEXT_MCP_DIST_IN_IMAGE.
+Environment: ZOOID_HOME (default \$HOME/zooid), CONTEXT_MCP_DIST_IN_IMAGE,
+FACTORY_DIR (default \$HOME/fabrium-software-factory), SF_TAG (default: short sha of the commit).
 USAGE
 }
 
@@ -37,6 +41,11 @@ while [ $# -gt 0 ]; do
       REF="$2"
       shift
       ;;
+    --factory)
+      [ $# -ge 2 ] || die "--factory needs a commit"
+      FACTORY_REF="$2"
+      shift
+      ;;
     -h | --help)
       usage
       exit 0
@@ -47,6 +56,76 @@ while [ $# -gt 0 ]; do
 done
 if [ -n "$REF" ] && [ "$NO_PULL" -eq 1 ]; then
   die "--ref needs a pull; drop --no-pull or check out the branch yourself"
+fi
+
+# --- factory only (README.md, Software factory) -----------------------------
+# The factory is its own compose project; its image is built off the box and loaded here.
+if [ -n "$FACTORY_REF" ]; then
+  { [ "$NO_BUILD" -eq 0 ] && [ "$REFRESH_AGENTS" -eq 0 ] && [ -z "$REF" ]; } ||
+    die "--factory takes only --no-pull"
+  require_cmd docker git curl
+  docker compose version >/dev/null 2>&1 || die "'docker compose' (v2 plugin) is not available"
+  engine_env
+
+  FACTORY_DIR="${FACTORY_DIR:-$HOME/fabrium-software-factory}"
+  # The project name fixes the volume name, whatever the clone's directory is called.
+  SF_PROJECT=fabrium-software-factory
+  SF_VOLUME="${SF_PROJECT}_data"
+  fcompose() {
+    docker compose -p "$SF_PROJECT" --project-directory "$FACTORY_DIR" \
+      -f "$FACTORY_DIR/compose.yaml" -f "$FACTORY_DIR/compose.zooid.yaml" "$@"
+  }
+
+  [ -d "$FACTORY_DIR/.git" ] || die "$FACTORY_DIR is not a clone of fabrium-software-factory (set FACTORY_DIR)"
+  [ -f "$FACTORY_DIR/.env" ] || die "$FACTORY_DIR/.env not found (factory runbook, step 6)"
+  # A missing key file becomes a directory at the first up.
+  [ -f "$FACTORY_DIR/github-app.pem" ] || die "$FACTORY_DIR/github-app.pem is not a file (factory runbook, step 6)"
+  docker network inspect fabrium_default >/dev/null 2>&1 ||
+    die "network fabrium_default not found: start this stack first (deploy/deploy.sh)"
+
+  if [ "$NO_PULL" -eq 0 ]; then
+    log "factory: git fetch"
+    git -C "$FACTORY_DIR" fetch --prune origin
+  fi
+  [ -z "$(git -C "$FACTORY_DIR" status --porcelain --untracked-files=no)" ] ||
+    die "working tree in $FACTORY_DIR has uncommitted changes; commit or stash them"
+  SF_COMMIT="$(git -C "$FACTORY_DIR" rev-parse --verify --quiet "${FACTORY_REF}^{commit}")" ||
+    die "factory: unknown commit $FACTORY_REF"
+  SF_TAG="${SF_TAG:-$(git -C "$FACTORY_DIR" rev-parse --short "$SF_COMMIT")}"
+  SF_IMAGE="fabrium-software-factory:$SF_TAG"
+
+  if ! docker image inspect "$SF_IMAGE" >/dev/null 2>&1; then
+    tarball="$HOME/fabrium-software-factory-$SF_TAG.tar.gz"
+    [ -f "$tarball" ] || die "factory: no image $SF_IMAGE and no $tarball (build and copy it: factory runbook, step 5)"
+    log "factory: loading $tarball"
+    docker load <"$tarball"
+    docker image inspect "$SF_IMAGE" >/dev/null 2>&1 || die "factory: $tarball does not hold $SF_IMAGE (set SF_TAG)"
+  fi
+
+  SF_PREV="$(docker ps -a --filter "label=com.docker.compose.project=$SF_PROJECT" --format '{{.Image}}' | head -n 1)"
+  log "factory: ${SF_PREV:-not deployed} -> $SF_IMAGE ($SF_COMMIT)"
+  git -C "$FACTORY_DIR" checkout --quiet --detach "$SF_COMMIT"
+
+  # Copy the database while the service is stopped (WAL mode): a newer image may add a
+  # migration that the previous image refuses, so a rollback needs this copy.
+  if docker volume inspect "$SF_VOLUME" >/dev/null 2>&1; then
+    SF_BACKUP="sf-data-$(date -u +%Y%m%dT%H%M%SZ)"
+    log "factory: backing up $SF_VOLUME to \$HOME/$SF_BACKUP"
+    fcompose stop software-factory
+    docker run --rm -v "$SF_VOLUME":/data -v "$HOME":/backup docker.io/library/alpine \
+      cp -a /data "/backup/$SF_BACKUP" || die "factory: backup failed; the service is stopped (start it: cd $FACTORY_DIR && docker compose start)"
+  fi
+
+  log "factory: starting $SF_IMAGE"
+  SF_TAG="$SF_TAG" fcompose up -d --no-build
+  if ! wait_http "http://127.0.0.1:8080/health" 60 '^2'; then
+    fcompose ps || true
+    fcompose logs --tail 50 software-factory || true
+    die "factory: no answer on /health; roll back with the factory runbook, Undo (previous image ${SF_PREV:-none}, backup ${SF_BACKUP:-none})"
+  fi
+  printf '%s sha=%s tag=%s ok\n' "$(date -u +%FT%TZ)" "$SF_COMMIT" "$SF_TAG" >>"$ZOOID_HOME/factory-deploy.log"
+  log "factory deploy ok: ${SF_PREV:-not deployed} -> $SF_IMAGE${SF_BACKUP:+ (backup \$HOME/$SF_BACKUP)}"
+  exit 0
 fi
 
 # --- 1. preflight ---------------------------------------------------------

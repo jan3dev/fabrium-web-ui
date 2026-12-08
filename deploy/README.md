@@ -88,6 +88,7 @@ container with `restart: always`. The daemon restarts its agents itself.
 ~/fabrium-web-ui/deploy/deploy.sh --ref main       # switch the instance to another branch
 ~/fabrium-web-ui/deploy/deploy.sh --no-pull        # redeploy the current checkout (config change only)
 ~/fabrium-web-ui/deploy/deploy.sh --refresh-agent-images   # also pull newer ghcr.io/zooid-ai/agent-* images
+~/fabrium-web-ui/deploy/deploy.sh --factory <commit>       # only the software factory (see Software factory)
 ```
 
 `deploy.sh` refuses to pull over uncommitted changes in the checkout. After a change to `zooid.yaml` or `.env`,
@@ -883,3 +884,19 @@ its `software-factory` container on this project's network, `fabrium_default`, a
 
 The route answers `502` while the factory does not run; nothing else depends on it. The deploy steps are in
 `docs/tech/agent-factory/deploy-runbook.md` of the factory repo.
+
+To update the factory, build its image off the box and copy it to the home directory (runbook, step 5), then:
+
+```bash
+~/fabrium-web-ui/deploy/deploy.sh --factory <commit>
+```
+
+This touches neither this checkout nor this stack. In the factory clone (`FACTORY_DIR`, default
+`~/fabrium-software-factory`) it fetches, loads `~/fabrium-software-factory-<tag>.tar.gz` when the image
+`fabrium-software-factory:<tag>` is not there yet, checks out the commit, copies the database volume to
+`~/sf-data-<UTC>` while the service is stopped, runs `up -d --no-build` with both compose files, and waits for
+`/health`. The tag is the short sha of the commit; set `SF_TAG` when the build machine abbreviated it
+differently. `--no-pull` skips the fetch. The clone's `.env` and `github-app.pem` must exist (runbook, step 6),
+and this stack must be up, because the factory joins its network. Each deploy appends a line to
+`ZOOID_HOME/factory-deploy.log`. To roll back, follow the runbook's Undo section with the backup that the deploy
+printed.
