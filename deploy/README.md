@@ -893,10 +893,18 @@ To update the factory, build its image off the box and copy it to the home direc
 
 This touches neither this checkout nor this stack. In the factory clone (`FACTORY_DIR`, default
 `~/fabrium-software-factory`) it fetches, loads `~/fabrium-software-factory-<tag>.tar.gz` when the image
-`fabrium-software-factory:<tag>` is not there yet, checks out the commit, copies the database volume to
-`~/sf-data-<UTC>` while the service is stopped, runs `up -d --no-build` with both compose files, and waits for
-`/health`. The tag is the short sha of the commit; set `SF_TAG` when the build machine abbreviated it
-differently. `--no-pull` skips the fetch. The clone's `.env` and `github-app.pem` must exist (runbook, step 6),
-and this stack must be up, because the factory joins its network. Each deploy appends a line to
-`ZOOID_HOME/factory-deploy.log`. To roll back, follow the runbook's Undo section with the backup that the deploy
-printed.
+`fabrium-software-factory:<tag>` is not there yet, copies the database volume to `~/sf-data-<UTC>` while the
+service is stopped, checks out the commit (detached), runs `up -d --no-build` with both compose files, waits for
+`/health`, and checks that the container is on `fabrium_default`. The tag is the short sha of the commit; set
+`SF_TAG` when the build machine abbreviated it differently. `--no-pull` skips the fetch. The clone's `.env` and
+`github-app.pem` must exist (runbook, step 6), and this stack must be up, because the factory joins its network.
+Then run the runbook's Confirm steps 2 to 4 by hand.
+
+Each successful deploy appends its commit and tag to `ZOOID_HOME/factory-deploy.log`; the last line there is the
+rollback target of the next deploy. If the backup fails, the script starts the previous service again and changes
+nothing. If a later step fails, it prints the backup and the two commands that bring back the previous commit
+and tag; restore the backup only if the runbook's Undo section says so.
+
+The compose project is always named `fabrium-software-factory`. With another `FACTORY_DIR`, add
+`-p fabrium-software-factory` to the runbook's `docker compose` commands, or they address another project and
+volume.

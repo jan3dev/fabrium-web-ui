@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy or update the Fabrium stack on this machine.
+# Deploy or update the Fabrium stack on this machine, or (--factory) the software factory next to it.
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
@@ -58,23 +58,23 @@ if [ -n "$REF" ] && [ "$NO_PULL" -eq 1 ]; then
   die "--ref needs a pull; drop --no-pull or check out the branch yourself"
 fi
 
-# --- factory only (README.md, Software factory) -----------------------------
+# --- factory only (deploy/README.md, Software factory) ----------------------
 # The factory is its own compose project; its image is built off the box and loaded here.
 if [ -n "$FACTORY_REF" ]; then
   { [ "$NO_BUILD" -eq 0 ] && [ "$REFRESH_AGENTS" -eq 0 ] && [ -z "$REF" ]; } ||
     die "--factory takes only --no-pull"
   require_cmd docker git curl
   docker compose version >/dev/null 2>&1 || die "'docker compose' (v2 plugin) is not available"
+  # Only for its check: under podman, a shell without DOCKER_HOST does not reach the engine.
   engine_env
 
   FACTORY_DIR="${FACTORY_DIR:-$HOME/fabrium-software-factory}"
   # The project name fixes the volume name, whatever the clone's directory is called.
   SF_PROJECT=fabrium-software-factory
   SF_VOLUME="${SF_PROJECT}_data"
-  fcompose() {
-    docker compose -p "$SF_PROJECT" --project-directory "$FACTORY_DIR" \
-      -f "$FACTORY_DIR/compose.yaml" -f "$FACTORY_DIR/compose.zooid.yaml" "$@"
-  }
+  SF_COMPOSE=(docker compose -p "$SF_PROJECT" --project-directory "$FACTORY_DIR"
+    -f "$FACTORY_DIR/compose.yaml" -f "$FACTORY_DIR/compose.zooid.yaml")
+  fcompose() { "${SF_COMPOSE[@]}" "$@"; }
 
   [ -d "$FACTORY_DIR/.git" ] || die "$FACTORY_DIR is not a clone of fabrium-software-factory (set FACTORY_DIR)"
   [ -f "$FACTORY_DIR/.env" ] || die "$FACTORY_DIR/.env not found (factory runbook, step 6)"
@@ -102,9 +102,37 @@ if [ -n "$FACTORY_REF" ]; then
     docker image inspect "$SF_IMAGE" >/dev/null 2>&1 || die "factory: $tarball does not hold $SF_IMAGE (set SF_TAG)"
   fi
 
-  SF_PREV="$(docker ps -a --filter "label=com.docker.compose.project=$SF_PROJECT" --format '{{.Image}}' | head -n 1)"
-  log "factory: ${SF_PREV:-not deployed} -> $SF_IMAGE ($SF_COMMIT)"
-  git -C "$FACTORY_DIR" checkout --quiet --detach "$SF_COMMIT"
+  # The previous deploy is the last one that passed /health; a failed deploy leaves its own
+  # container and commit behind, so neither is a rollback target.
+  SF_LOG="$ZOOID_HOME/factory-deploy.log"
+  SF_PREV_COMMIT=""
+  SF_PREV_TAG=""
+  if [ -f "$SF_LOG" ]; then
+    read -r SF_PREV_COMMIT SF_PREV_TAG < <(sed -nE 's/.* sha=([0-9a-f]+) tag=([^ ]+) ok$/\1 \2/p' "$SF_LOG" | tail -n 1) || true
+  fi
+  if [ -z "$SF_PREV_TAG" ]; then
+    # Deployed by hand with the runbook: the clone sits at the running commit.
+    prev_image="$(docker ps -a --filter "label=com.docker.compose.project=$SF_PROJECT" --format '{{.Image}}' | head -n 1)"
+    if [ -n "$prev_image" ]; then
+      SF_PREV_TAG="${prev_image##*:}"
+      SF_PREV_COMMIT="$(git -C "$FACTORY_DIR" rev-parse HEAD)"
+    fi
+  fi
+  log "factory: ${SF_PREV_TAG:-not deployed}${SF_PREV_COMMIT:+ ($SF_PREV_COMMIT)} -> $SF_TAG ($SF_COMMIT)"
+
+  # factory_fail <message>: show the service state and how to bring back the previous deploy, then exit.
+  factory_fail() {
+    fcompose ps || true
+    fcompose logs --tail 50 software-factory || true
+    warn "factory: the clone is at $(git -C "$FACTORY_DIR" rev-parse --short HEAD); backup: ${SF_BACKUP:+\$HOME/}${SF_BACKUP:-none}"
+    if [ -n "$SF_PREV_TAG" ]; then
+      warn "factory: to go back to $SF_PREV_TAG, run (factory runbook, Undo):"
+      printf '  git -C %s checkout --quiet --detach %s\n  SF_TAG=%s %s up -d --no-build\n' \
+        "$FACTORY_DIR" "$SF_PREV_COMMIT" "$SF_PREV_TAG" "${SF_COMPOSE[*]}" >&2
+      warn "factory: if the log then shows 'has been applied but its file is missing', restore the backup (runbook, Undo, step 2)"
+    fi
+    die "factory: $1"
+  }
 
   # Copy the database while the service is stopped (WAL mode): a newer image may add a
   # migration that the previous image refuses, so a rollback needs this copy.
@@ -112,19 +140,28 @@ if [ -n "$FACTORY_REF" ]; then
     SF_BACKUP="sf-data-$(date -u +%Y%m%dT%H%M%SZ)"
     log "factory: backing up $SF_VOLUME to \$HOME/$SF_BACKUP"
     fcompose stop software-factory
-    docker run --rm -v "$SF_VOLUME":/data -v "$HOME":/backup docker.io/library/alpine \
-      cp -a /data "/backup/$SF_BACKUP" || die "factory: backup failed; the service is stopped (start it: cd $FACTORY_DIR && docker compose start)"
+    if ! docker run --rm -v "$SF_VOLUME":/data -v "$HOME":/backup docker.io/library/alpine \
+      cp -a /data "/backup/$SF_BACKUP"; then
+      fcompose start software-factory || die "factory: backup failed, and the previous service did not start again; run: ${SF_COMPOSE[*]} start software-factory"
+      die "factory: backup failed; the previous service runs again, nothing changed"
+    fi
   fi
 
+  # Only now: the clone must keep the running commit's compose files until the backup exists.
+  git -C "$FACTORY_DIR" checkout --quiet --detach "$SF_COMMIT" || factory_fail "git checkout $SF_COMMIT failed"
   log "factory: starting $SF_IMAGE"
-  SF_TAG="$SF_TAG" fcompose up -d --no-build
-  if ! wait_http "http://127.0.0.1:8080/health" 60 '^2'; then
-    fcompose ps || true
-    fcompose logs --tail 50 software-factory || true
-    die "factory: no answer on /health; roll back with the factory runbook, Undo (previous image ${SF_PREV:-none}, backup ${SF_BACKUP:-none})"
-  fi
-  printf '%s sha=%s tag=%s ok\n' "$(date -u +%FT%TZ)" "$SF_COMMIT" "$SF_TAG" >>"$ZOOID_HOME/factory-deploy.log"
-  log "factory deploy ok: ${SF_PREV:-not deployed} -> $SF_IMAGE${SF_BACKUP:+ (backup \$HOME/$SF_BACKUP)}"
+  SF_TAG="$SF_TAG" fcompose up -d --no-build || factory_fail "up failed"
+  # compose.yaml publishes the port on 127.0.0.1 only.
+  wait_http "http://127.0.0.1:8080/health" 60 '^2' || factory_fail "no answer on /health"
+  # Caddy reaches the service over fabrium_default; without it /_factory/* answers 502.
+  sf_cid="$(fcompose ps -q software-factory)"
+  docker inspect --format '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' "$sf_cid" | grep -qw fabrium_default ||
+    factory_fail "the container is not on fabrium_default, so https://<site>/_factory/* answers 502"
+
+  mkdir -p "$ZOOID_HOME"
+  printf '%s sha=%s tag=%s ok\n' "$(date -u +%FT%TZ)" "$SF_COMMIT" "$SF_TAG" >>"$SF_LOG"
+  log "factory deploy ok: ${SF_PREV_TAG:-not deployed} -> $SF_TAG${SF_BACKUP:+ (backup \$HOME/$SF_BACKUP)}"
+  log "factory: check the public route and the webhook (factory runbook, Confirm, steps 2 to 4)"
   exit 0
 fi
 
