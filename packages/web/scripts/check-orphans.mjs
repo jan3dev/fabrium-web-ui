@@ -1,6 +1,6 @@
 // Orphan guard: every source file in src/ must be reachable from the app entry
-// (src/main.tsx). Tests and stories are entries for nothing; a file only they
-// import is an orphan. Run from packages/web.
+// (src/main.tsx). Tests are entries for nothing; a file only they import is an
+// orphan. Run from packages/web.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,10 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const src = join(root, "src");
 const EXTS = [".ts", ".tsx", "/index.ts", "/index.tsx"];
-const isAux = (f) =>
-  /\.(test|stories)\.tsx?$/.test(f) ||
-  f.endsWith(".d.ts") ||
-  f.endsWith(".mdx");
+const isAux = (f) => /\.test\.tsx?$/.test(f) || f.endsWith(".d.ts");
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {

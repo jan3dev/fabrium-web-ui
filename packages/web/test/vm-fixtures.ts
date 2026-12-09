@@ -1,5 +1,4 @@
-// Fixtures for the VM and Agents pages, their dialogs, and their tests and stories.
-// Data only: stories import this file, so it must stay free of test-runner imports.
+// Fixtures for the VM and Agents pages, their dialogs, and their tests.
 import type { Agent, AgentCan, Project, Vm, VmInstanceType } from "../src/model/types";
 
 export const INSTANCE_TYPES: VmInstanceType[] = [

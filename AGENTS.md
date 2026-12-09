@@ -28,7 +28,6 @@
 - Type scale `text-h1…h5`, `text-subtitle`, `text-body1/2`, `text-caption1/2`; headings `font-heading` (Manrope), body `font-sans` (Inter), weights 400/500/600. Radius `rounded-utility` 8 (controls), `rounded-card` 12, `rounded-modal` 16, `rounded-pill` (chips; `rounded-full` only on avatars and dots). Shadows `shadow-button`, `shadow-surface`, `shadow-modal`.
 - Theme is `data-theme="light|dark"` on `<html>` (default dark, preference `system|light|dark`, key `fabrium:theme:v1`); `dark:` variants follow it.
 - Icons are `lucide-react` glyphs re-exported as `NameIcon` from `src/components/icons/index.ts`, and imported only from there. No drawn SVGs.
-- Every new presentational component gets a Storybook story. Stories render in both themes via the toolbar.
 
 ### Copying from Buzz
 
