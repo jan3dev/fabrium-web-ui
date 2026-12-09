@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ToolTranscriptItem } from "@/model/agent-activity";
-import { approvalAction, buildToolSummary, groupToolRuns, plainToolLabel } from "./tool-summary";
+import { approvalAction, approvalPath, buildToolSummary, groupToolRuns, plainToolLabel } from "./tool-summary";
 
 const tool = (over: Partial<ToolTranscriptItem>): ToolTranscriptItem => ({
   type: "tool",
@@ -87,6 +87,13 @@ describe("approvalAction", () => {
     expect(approvalAction("edit", "Edit", { file_path: "/repo/src/file.ts" })).toBe("edit file.ts");
     expect(approvalAction("delete", undefined, {})).toBe("delete a file");
     expect(approvalAction("fetch", undefined, { url: "https://en.wikipedia.org/wiki/X" })).toBe("fetch en.wikipedia.org");
+  });
+
+  it("gives the whole path when the headline's file name does not place the file", () => {
+    expect(approvalPath({ file_path: "/home/u/.ssh/config", content: "x" })).toBe("/home/u/.ssh/config");
+    expect(approvalPath({ file_path: "notes.md" })).toBeNull();
+    expect(approvalPath({ command: "ls", path: "/tmp/x" })).toBeNull();
+    expect(approvalPath("not an object")).toBeNull();
   });
 
   it("infers the kind from the input when the agent sends none", () => {

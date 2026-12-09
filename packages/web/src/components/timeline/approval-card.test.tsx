@@ -169,6 +169,13 @@ describe("<ApprovalCard />", () => {
       height.mockRestore();
     });
 
+    it("names the file's whole path under the headline, without a click", () => {
+      setup();
+      render(card({}, { tool_kind: "edit", tool_title: "Edit", tool_input: { file_path: "/home/u/.ssh/config", content: "x" } }));
+      expect(screen.getByText("Coder wants to edit config")).toBeInTheDocument();
+      expect(screen.getByText("/home/u/.ssh/config")).toBeInTheDocument();
+    });
+
     it("keeps the details on a resolved approval", async () => {
       setup();
       render(card({ resolution: { decision: "cancel", respondedBy: "@bob:h.example", respondedAt: Date.now() } }, content));

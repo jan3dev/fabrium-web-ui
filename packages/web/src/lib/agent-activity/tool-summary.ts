@@ -159,6 +159,19 @@ function hostOf(url: string | null): string | undefined {
   }
 }
 
+const record = (input: unknown): Record<string, unknown> =>
+  input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+
+/**
+ * The whole path of the file an approval acts on, when the headline's last part
+ * alone does not place it: "edit config" could be the project's or ~/.ssh/config.
+ */
+export function approvalPath(input: unknown): string | null {
+  const i = record(input);
+  const fp = str(i.command) ? null : filePath(i);
+  return fp && fp !== shortPath(fp) ? fp : null;
+}
+
 /**
  * What an approval asks to do, in plain words, for "Meow wants to …": "run a
  * command", "edit auth.ts", "fetch en.wikipedia.org". Never the raw input; the
@@ -169,7 +182,7 @@ function hostOf(url: string | null): string | undefined {
  * what a shell line really contacts.
  */
 export function approvalAction(toolKind: string | undefined, title: string | undefined, input: unknown): string {
-  const i = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+  const i = record(input);
   const fp = filePath(i);
   const kind = str(i.command)
     ? "execute"

@@ -4,7 +4,7 @@ import { useMyPowerLevel } from "../../hooks/use-my-power-level";
 import { useNow } from "../../hooks/use-now";
 import { useUserName } from "../../hooks/use-user-name";
 import { useDeveloperMode } from "@/hooks/use-developer-mode";
-import { approvalAction } from "@/lib/agent-activity/tool-summary";
+import { approvalAction, approvalPath } from "@/lib/agent-activity/tool-summary";
 import { shortAgentName } from "@/lib/sender";
 import type { ApprovalView } from "@/model/agent-activity";
 import type { ActorSummary } from "@/model/types";
@@ -38,8 +38,12 @@ export function ApprovalCard({
     <ApprovalCardView
       agentName={agent.displayName}
       title={`${shortAgentName(agent.displayName)} wants to ${action}`}
-      // A generic "use a tool" gains from the agent's own title; a short one only, never a command.
-      subtitle={action === "use a tool" && toolTitle && toolTitle.length <= 80 && !toolTitle.includes("\n") ? toolTitle : undefined}
+      // Which file exactly, in both modes. A generic "use a tool" gains from the
+      // agent's own title; a short one only, never a command.
+      subtitle={
+        approvalPath(toolInput) ??
+        (action === "use a tool" && toolTitle && toolTitle.length <= 80 && !toolTitle.includes("\n") ? toolTitle : undefined)
+      }
       detail={approvalDetail(toolTitle, toolInput)}
       developer={developer}
       resolution={resolution ? { ...resolution, respondedBy } : undefined}
