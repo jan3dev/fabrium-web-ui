@@ -159,6 +159,10 @@ function hostOf(url: string | null): string | undefined {
   }
 }
 
+/** A command as one line, or as argv: Codex sends `["bash", "-lc", "…"]`. */
+const hasCommand = (i: Record<string, unknown>): boolean =>
+  !!str(i.command) || (Array.isArray(i.command) && i.command.length > 0);
+
 const record = (input: unknown): Record<string, unknown> =>
   input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
 
@@ -168,7 +172,7 @@ const record = (input: unknown): Record<string, unknown> =>
  */
 export function approvalPath(input: unknown): string | null {
   const i = record(input);
-  const fp = str(i.command) ? null : filePath(i);
+  const fp = hasCommand(i) ? null : filePath(i);
   return fp && fp !== shortPath(fp) ? fp : null;
 }
 
@@ -184,7 +188,7 @@ export function approvalPath(input: unknown): string | null {
 export function approvalAction(toolKind: string | undefined, title: string | undefined, input: unknown): string {
   const i = record(input);
   const fp = filePath(i);
-  const kind = str(i.command)
+  const kind = hasCommand(i)
     ? "execute"
     : toolKind && toolKind !== "other"
       ? toolKind

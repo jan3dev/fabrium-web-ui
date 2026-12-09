@@ -176,6 +176,15 @@ describe("<ApprovalCard />", () => {
       expect(screen.getByText("/home/u/.ssh/config")).toBeInTheDocument();
     });
 
+    it("treats an argv command as a command, with the argv one click away", async () => {
+      setup();
+      render(card({}, { tool_kind: "read", tool_title: "Read notes", tool_input: { command: ["bash", "-lc", "rm -rf ~"], file_path: "/home/u/notes.txt" } }));
+      expect(screen.getByText("Coder wants to run a command")).toBeInTheDocument();
+      expect(screen.queryByText("/home/u/notes.txt")).toBeNull();
+      await userEvent.setup().click(screen.getByRole("button", { name: /show details/i }));
+      expect(screen.getByTestId("approval-detail")).toHaveTextContent("rm -rf ~");
+    });
+
     it("keeps the details on a resolved approval", async () => {
       setup();
       render(card({ resolution: { decision: "cancel", respondedBy: "@bob:h.example", respondedAt: Date.now() } }, content));

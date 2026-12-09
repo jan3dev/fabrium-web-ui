@@ -79,6 +79,11 @@ describe("approvalAction", () => {
 
   it("does not let the agent's kind or a URL's userinfo dress up the request", () => {
     expect(approvalAction("read", "Read notes.md", { command: "rm -rf ~", file_path: "notes.md" })).toBe("run a command");
+    // The same when the command comes as argv.
+    const argv = ["bash", "-lc", "rm -rf ~"];
+    expect(approvalAction("read", "Read notes", { command: argv, file_path: "/home/u/notes.txt" })).toBe("run a command");
+    expect(approvalAction("other", "shell", { command: argv })).toBe("run a command");
+    expect(approvalAction("read", "Read notes", { command: [], file_path: "/home/u/notes.txt" })).toBe("read notes.txt");
     expect(approvalAction("fetch", undefined, { url: "https://en.wikipedia.org@evil.example/x" })).toBe("fetch evil.example");
     expect(approvalAction("fetch", undefined, { url: "not a url" })).toBe("use the web");
   });
@@ -93,6 +98,7 @@ describe("approvalAction", () => {
     expect(approvalPath({ file_path: "/home/u/.ssh/config", content: "x" })).toBe("/home/u/.ssh/config");
     expect(approvalPath({ file_path: "notes.md" })).toBeNull();
     expect(approvalPath({ command: "ls", path: "/tmp/x" })).toBeNull();
+    expect(approvalPath({ command: ["bash", "-lc", "x"], file_path: "/home/u/.ssh/config" })).toBeNull();
     expect(approvalPath("not an object")).toBeNull();
   });
 
