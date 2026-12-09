@@ -46,7 +46,7 @@ export interface ApprovalCardViewProps {
 
 /**
  * Pure presentation of an approval request. {@link ApprovalCard} feeds it from
- * the view model; Storybook renders it with synthetic data.
+ * the view model.
  */
 export function ApprovalCardView({
   agentName,
