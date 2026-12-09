@@ -72,7 +72,7 @@ describe("useLoadMoreHistory", () => {
 
     expect(paginate).toHaveBeenCalledWith(room.getLiveTimeline(), {
       backwards: true,
-      limit: 50,
+      limit: 250,
     });
     expect(result.current.hasMore).toBe(false);
   });
@@ -116,7 +116,7 @@ describe("useLoadMoreHistory", () => {
         await result.current.loadMore();
       });
 
-      expect(paginate).toHaveBeenCalledWith(older, { backwards: true, limit: 50 });
+      expect(paginate).toHaveBeenCalledWith(older, { backwards: true, limit: 250 });
       expect(paginate).not.toHaveBeenCalledWith(newer, expect.anything());
     });
 
