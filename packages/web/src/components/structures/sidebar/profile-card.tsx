@@ -12,7 +12,9 @@ import { UserAvatar } from "@/components/user-avatar";
 import { MatrixClientPeg } from "../../../client/peg";
 import { useMatrixClient } from "../../../hooks/use-matrix-client";
 import { usePresence } from "../../../hooks/use-presence";
+import { useRoomsLoaded } from "../../../hooks/use-rooms-loaded";
 import { useUserName } from "../../../hooks/use-user-name";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** Sidebar footer: who you are, where you are, and the settings / log-out menu. */
 export function SidebarProfileCard({
@@ -25,6 +27,8 @@ export function SidebarProfileCard({
   const userId = useMatrixClient().getUserId() ?? "";
   const name = useUserName(userId);
   const { presence } = usePresence(userId);
+  // Until the rooms load, the name is the bare user ID and the workspace a guess.
+  const loaded = useRoomsLoaded();
 
   return (
     <DropdownMenu>
@@ -41,12 +45,21 @@ export function SidebarProfileCard({
             className="size-8 shrink-0"
           />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-body2 font-semibold leading-tight">
-              {name}
-            </span>
-            <span className="mt-0.5 block truncate text-caption1 text-sidebar-foreground/70">
-              {workspaceName}
-            </span>
+            {loaded ? (
+              <>
+                <span className="block truncate text-body2 font-semibold leading-tight">
+                  {name}
+                </span>
+                <span className="mt-0.5 block truncate text-caption1 text-sidebar-foreground/70">
+                  {workspaceName}
+                </span>
+              </>
+            ) : (
+              <>
+                <Skeleton className="h-3.5 w-28 bg-sidebar-accent" />
+                <Skeleton className="mt-1.5 h-3 w-16 bg-sidebar-accent" />
+              </>
+            )}
           </span>
         </button>
       </DropdownMenuTrigger>

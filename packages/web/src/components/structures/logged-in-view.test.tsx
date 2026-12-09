@@ -462,9 +462,15 @@ describe("<LoggedInView /> workforce space from runtime config", () => {
   });
 
   it("remembers the chosen workspace across a reload", async () => {
-    localStorage.setItem("fabrium:workspace", "!eng:h.example");
+    localStorage.setItem(`fabrium:workspace:${me}`, "!eng:h.example");
     await renderWith("ops");
     await waitFor(() => expect(activeWorkspace()).toMatch(/^Eng/));
+  });
+
+  it("does not open in the workspace another user chose on this browser", async () => {
+    localStorage.setItem("fabrium:workspace:@bob:h.example", "!eng:h.example");
+    await renderWith("missing");
+    await waitFor(() => expect(activeWorkspace()).toBe("Home"));
   });
 
   it("falls back to Home when the value is invalid and several spaces are joined", async () => {
