@@ -61,6 +61,7 @@ Deferred during W0–W7. No backend dependency; build when requested:
 - Inbox `agent_activity` category.
 - Artifacts: Mermaid diagrams, screenshot annotation (Haven's snapdom capture and drawing), fullscreen preview, keyboard-only annotation, highlighting an annotated element when a reference is opened.
 - Style inspector (built for previews and HTML/React artifacts): a sheet for mobile; shadow offset, spread and color; per-side borders; typography and spacing controls.
+- Artifacts page (`/artifacts`): card menu Rename, Duplicate, Share, Move to, Delete and view counts (no event or API backs them; Rename and Duplicate exist in the panel's title menu); Download from the card (needs the panel's asset inlining); Yours/Shared tabs, list view, sort; artifacts older than the loaded history (needs a server-side artifact index).
 - Artifact modes (slides, design, design system): everything past what is built is in [`DESIGN_MODES_SPEC.md`](./DESIGN_MODES_SPEC.md) (levels 1–5).
 - Marking agent-authored pending content (suggestions, notes, task bodies) as `pending`/`unreviewed` until a human acts (§16.4, §9.6): chip tone `warning` + dashed border. Lands with the first such content type.
 
