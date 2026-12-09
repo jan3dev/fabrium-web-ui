@@ -13,6 +13,14 @@ function snapshot(userId: string, roomId?: string): string {
     if (member) return nameOfMember(member);
   }
   const user = client.getUser(userId);
+  // My own profile comes with the first live sync, and until then the SDK names
+  // me by my ID. My membership of any room is in the cache already: use that name.
+  if (userId === client.getUserId() && (!user?.displayName || user.displayName === userId)) {
+    for (const room of client.getRooms()) {
+      const member = room.getMember(userId);
+      if (member) return nameOfMember(member);
+    }
+  }
   if (user?.displayName) return user.displayName;
   return displayNameOf(userId);
 }

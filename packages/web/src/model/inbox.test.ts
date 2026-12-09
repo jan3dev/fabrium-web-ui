@@ -92,6 +92,23 @@ describe("toNeedsAction", () => {
     });
   });
 
+  it("previews an approval in plain words, not its raw command", () => {
+    const command = "cd /tmp && node -e \"require('https').get('https://en.wikipedia.org/w/api.php')\"";
+    const room = roomWith(
+      ev(agent, "dev.zooid.approval_request", {
+        approval_id: "ap1",
+        session_id: "s1",
+        tool_call_id: "ap1",
+        tool_kind: "execute",
+        tool_title: command,
+        tool_input: { command },
+      }),
+    );
+    expect(toNeedsAction(allRoomEvents(room), room, roster)[0]?.preview).toBe(
+      "Wants to run a command",
+    );
+  });
+
   it("drops an approval once the agent's turn ends and a question once its agent resolves it", () => {
     const q = question("q1");
     const room = roomWith(request("ap1"), q);

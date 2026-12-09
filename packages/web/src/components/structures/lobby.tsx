@@ -11,6 +11,8 @@ import { EmptyRoom } from "./empty-room";
 import type { LoggedInOutletContext } from "./logged-in-view";
 import type { Scope } from "./sidebar/scope";
 import { SpaceChildRow } from "./space-child-row";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useRoomsLoaded } from "../../hooks/use-rooms-loaded";
 
 /**
  * Route wrapper: resolves the active space from the logged-in Outlet context.
@@ -35,7 +37,8 @@ export function Lobby({
   setScope: (scope: Scope) => void;
 }) {
   const navigate = useNavigate();
-  const name = useRoomName(spaceId) ?? spaceId;
+  const name = useRoomName(spaceId);
+  const roomsLoaded = useRoomsLoaded();
   const topic = useRoomTopic(spaceId);
   const memberCount = MatrixClientPeg.safeGet()?.getRoom(spaceId)?.getJoinedMemberCount() ?? 0;
   const { term, setTerm, query: q, joinedOnly, setJoinedOnly, rooms, projects: spaces, activate, joiningId } =
@@ -49,15 +52,21 @@ export function Lobby({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
       <header className="border-b border-border px-6 py-6">
-        <h1 className="font-heading text-h3 font-semibold text-text-primary">{name}</h1>
+        {name === null && !roomsLoaded ? (
+          <Skeleton aria-label="Loading workspace" role="status" className="h-8 w-48" />
+        ) : (
+          <h1 className="font-heading text-h3 font-semibold text-text-primary">{name ?? spaceId}</h1>
+        )}
         {topic && (
           <div className="mt-2 text-body2 text-text-secondary">
             <TopicText topic={topic} clamp={false} />
           </div>
         )}
-        <p className="mt-2 text-caption1 text-text-secondary">
-          {memberCount} member{memberCount !== 1 ? "s" : ""}
-        </p>
+        {name === null && !roomsLoaded ? null : (
+          <p className="mt-2 text-caption1 text-text-secondary">
+            {memberCount} member{memberCount !== 1 ? "s" : ""}
+          </p>
+        )}
       </header>
       <div className="flex items-center gap-2 border-b border-border px-6 py-3">
         <Input

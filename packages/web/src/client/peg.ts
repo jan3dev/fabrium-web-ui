@@ -21,6 +21,7 @@ class MatrixClientPegImpl {
     reason: "no session",
   });
   private listeners = new Set<Listener>();
+  private stopSavingOnHide: (() => void) | null = null;
 
   safeGet(): MatrixClient | null {
     return this.client;
@@ -58,6 +59,7 @@ class MatrixClientPegImpl {
     });
 
     this.watchForDegradation(store);
+    this.saveWhenHidden();
 
     // IndexedDBStore.startup() must run AFTER createClient (it needs the
     // client's createUser wired up) and BEFORE startClient (the sync loop
@@ -95,6 +97,20 @@ class MatrixClientPegImpl {
       }
       return { persistent: false, reason };
     }
+  }
+
+  /**
+   * The SDK writes the sync cache on the first sync, then at most every five
+   * minutes, so a reload could open from a snapshot minutes old. Leaving the
+   * tab is when a reload or a close is likely: write it then too.
+   */
+  private saveWhenHidden(): void {
+    this.stopSavingOnHide?.();
+    const onHide = () => {
+      if (document.visibilityState === "hidden") void this.store?.save(true);
+    };
+    document.addEventListener("visibilitychange", onHide);
+    this.stopSavingOnHide = () => document.removeEventListener("visibilitychange", onHide);
   }
 
   private watchForDegradation(store: IStore): void {
@@ -135,6 +151,8 @@ class MatrixClientPegImpl {
         // tolerated — stopClient is best-effort during teardown
       }
     }
+    this.stopSavingOnHide?.();
+    this.stopSavingOnHide = null;
     this.client = null;
     this.store = null;
     this.storeReady = Promise.resolve({ persistent: false, reason: "no session" });
@@ -149,6 +167,8 @@ class MatrixClientPegImpl {
    */
   async logout(): Promise<void> {
     const store = this.store as unknown as { deleteAllData?: () => Promise<void> } | null;
+    // No save on a tab switch may write the cache back while it is being deleted.
+    this.stopSavingOnHide?.();
     try {
       await store?.deleteAllData?.();
     } catch (err) {

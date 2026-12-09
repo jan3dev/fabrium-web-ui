@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { act } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { injectStateEvent, makeFakeClient, makeRoom, mkMatrixEvent } from "../../../../test/factories";
 import { MatrixClientPeg } from "../../../client/peg";
@@ -351,5 +352,35 @@ describe("<Sidebar> subspaces", () => {
 
     const rooms = screen.getByRole("region", { name: "Rooms" });
     expect(within(rooms).queryByText("Guides")).not.toBeInTheDocument();
+  });
+});
+
+describe("<Sidebar> while the rooms load", () => {
+  it("shows a skeleton, then the list with its unread-overflow watcher attached", () => {
+    seed();
+    const client = MatrixClientPeg.safeGet() as unknown as {
+      getSyncState: () => string | null;
+      emit: (e: string, ...a: unknown[]) => void;
+    };
+    let state: string | null = null;
+    client.getSyncState = () => state;
+    const listen = vi.spyOn(HTMLElement.prototype, "addEventListener");
+    render(
+      <MemoryRouter>
+        <Sidebar scope={{ kind: "space", spaceId }} workforceSpaceId={spaceId} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("status", { name: "Loading rooms" })).toBeInTheDocument();
+    expect(screen.queryByText("general")).toBeNull();
+
+    act(() => {
+      state = "PREPARED";
+      client.emit("sync", state, null);
+    });
+    expect(screen.queryByRole("status", { name: "Loading rooms" })).toBeNull();
+    const scroller = screen.getByText("general").closest('[data-sidebar="content"]');
+    // The watcher mounts with the list: mounted over the skeleton it found no scroller and never looked again.
+    expect(listen.mock.calls.some(([type], i) => type === "scroll" && listen.mock.contexts[i] === scroller)).toBe(true);
+    listen.mockRestore();
   });
 });

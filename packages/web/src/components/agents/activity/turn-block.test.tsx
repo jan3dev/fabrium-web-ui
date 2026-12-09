@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { act } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { setDeveloperMode } from "@/hooks/use-developer-mode";
 import type { AgentTurn, ToolTranscriptItem } from "@/model/agent-activity";
 import { TurnBlock } from "./turn-block";
 
@@ -30,6 +32,8 @@ const turn = (over: Partial<AgentTurn>): AgentTurn => ({
   ...over,
 });
 
+afterEach(() => act(() => setDeveloperMode(false)));
+
 describe("<TurnBlock />", () => {
   it("sums up an ended turn and starts collapsed", () => {
     render(<TurnBlock turn={turn({ items: [tool({ id: "a" }), tool({ id: "b", toolKind: "read" })] })} />);
@@ -45,7 +49,31 @@ describe("<TurnBlock />", () => {
     expect(screen.getByTestId("agent-turn")).toHaveAttribute("open");
     expect(screen.getByTestId("agent-turn")).toHaveTextContent("is working · 1 tool");
     expect(screen.getByTestId("turn-liveness-indicator")).toBeInTheDocument();
+    expect(screen.getByTestId("transcript-tool-group")).toHaveTextContent("Editing a file");
+  });
+
+  it("groups a run of one kind in plain words, the calls one click away", async () => {
+    const user = userEvent.setup();
+    const read = (id: string, path: string) => tool({ id, toolKind: "read", rawInput: { file_path: path } });
+    render(
+      <TurnBlock
+        turn={turn({ endedAt: null, items: [read("a", "/repo/a.ts"), read("b", "/repo/b.ts"), read("c", "/repo/c.ts"), tool({ id: "d" })] })}
+      />,
+    );
+    const groups = screen.getAllByTestId("transcript-tool-group");
+    expect(groups.map((g) => g.textContent)).toEqual(["Read 3 files", "Edited a file"]);
+    expect(screen.queryByText("a.ts")).toBeNull();
+    await user.click(within(groups[0]!).getByText("Read 3 files"));
+    expect(within(groups[0]!).getAllByTestId("transcript-tool-item")).toHaveLength(3);
+    expect(within(groups[0]!).getByText("a.ts")).toBeInTheDocument();
+  });
+
+  it("lists every call by name in developer mode", () => {
+    act(() => setDeveloperMode(true));
+    render(<TurnBlock turn={turn({ endedAt: null, items: [tool({ status: "in_progress" })] })} />);
+    expect(screen.queryByTestId("transcript-tool-group")).toBeNull();
     expect(screen.getByTestId("transcript-tool-item")).toHaveTextContent("Editing");
+    expect(screen.getByTestId("transcript-tool-item")).toHaveTextContent("auth.ts");
   });
 
   it("collapses when the turn ends", () => {
@@ -56,6 +84,7 @@ describe("<TurnBlock />", () => {
   });
 
   it("expands a tool to the diff its update delivered", async () => {
+    act(() => setDeveloperMode(true));
     const user = userEvent.setup();
     render(
       <TurnBlock

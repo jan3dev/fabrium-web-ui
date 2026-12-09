@@ -28,6 +28,7 @@ import { useAppShortcuts } from "../../hooks/use-app-shortcuts";
 import { useJoinedSpaces } from "../../hooks/use-joined-spaces";
 import { markAllRead } from "../../hooks/use-mark-read";
 import { useMatrixClient } from "../../hooks/use-matrix-client";
+import { useRoomsLoaded } from "../../hooks/use-rooms-loaded";
 import { WorkforceSpaceContext } from "../../hooks/use-workforce";
 import { useIsMobile } from "../../hooks/use-mobile";
 import { LeftPanel } from "./left-panel";
@@ -56,11 +57,12 @@ export interface LoggedInViewProps {
   workforceSpace?: string;
 }
 
-const SCOPE_STORAGE_KEY = "fabrium:workspace";
+// Per user: the next person to sign in on this browser must not open in this one's workspace.
+const scopeStorageKey = (userId: string) => `fabrium:workspace:${userId}`;
 
-function readStoredScope(): Scope | null {
+function readStoredScope(userId: string): Scope | null {
   try {
-    const raw = localStorage.getItem(SCOPE_STORAGE_KEY);
+    const raw = localStorage.getItem(scopeStorageKey(userId));
     if (raw === "home") return { kind: "home" };
     return raw ? { kind: "space", spaceId: raw } : null;
   } catch {
@@ -90,10 +92,11 @@ export function LoggedInView({
     serverName,
   );
   const joinedSpaces = useJoinedSpaces();
+  const roomsLoaded = useRoomsLoaded();
   const isMobile = useIsMobile();
   const navigate = useNavigate();
   const searchEnabled = useGlobalSearchEnabled();
-  const [scope, setScopeState] = useState<Scope | null>(readStoredScope);
+  const [scope, setScopeState] = useState<Scope | null>(() => readStoredScope(userId));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const push = usePushSubscription({
@@ -145,13 +148,13 @@ export function LoggedInView({
     setScopeState(next);
     try {
       localStorage.setItem(
-        SCOPE_STORAGE_KEY,
+        scopeStorageKey(userId),
         next.kind === "home" ? "home" : next.spaceId,
       );
     } catch {
       // The choice still holds for this session.
     }
-  }, []);
+  }, [userId]);
 
   // Workforce space didn't resolve — if the user only belongs to one space,
   // scope to it instead of stranding them on Home (ZNC008).
@@ -160,10 +163,12 @@ export function LoggedInView({
     : workforceSpaceReady && joinedSpaces.length === 1
       ? { kind: "space", spaceId: joinedSpaces[0].roomId }
       : { kind: "home" };
-  // The remembered choice wins once its space is known; a space since left falls back.
+  // The remembered choice wins, also while the spaces still load after a
+  // reload, so the app does not open on Home and then jump; a space since left falls back.
   const activeScope: Scope =
     scope &&
     (scope.kind === "home" ||
+      !roomsLoaded ||
       joinedSpaces.some((s) => s.roomId === scope.spaceId))
       ? scope
       : defaultScope;

@@ -2,8 +2,10 @@ import { type ReactNode, useState } from "react";
 import { CheckIcon, CommentIcon, SelectIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { useDeveloperMode } from "@/hooks/use-developer-mode";
 import type { Box } from "@/lib/artifacts/canvas";
 import type { ArtifactComment } from "@/lib/artifacts/comments";
+import { cn } from "@/lib/utils";
 import { describeTarget } from "./artifact-refs";
 
 /** A marker for an open comment, at its element's box in the stage. */
@@ -115,6 +117,7 @@ export function CommentList({
   onShow: (comment: ArtifactComment) => void;
   onResolve?: (comment: ArtifactComment) => void;
 }) {
+  const developer = useDeveloperMode();
   if (comments.length === 0) return <p className="text-caption1 text-text-tertiary">No open comments.</p>;
   return (
     <ul aria-label="Open comments" className="flex flex-col gap-1">
@@ -123,7 +126,7 @@ export function CommentList({
           <button type="button" onClick={() => onShow(c)} className="min-w-0 cursor-pointer text-left">
             <span className="block truncate text-caption1 text-text-secondary">
               <span className="font-semibold text-text-primary">{c.author.displayName}</span> · v{c.ref.version} ·{" "}
-              <span className="font-mono">{describeTarget(c.ref.target)}</span>
+              <span className={cn(developer && "font-mono")}>{describeTarget(c.ref.target, developer)}</span>
             </span>
             {c.ref.note.trim() || c.text.trim() ? (
               <span className="line-clamp-2 block text-caption1 whitespace-pre-wrap text-text-primary">

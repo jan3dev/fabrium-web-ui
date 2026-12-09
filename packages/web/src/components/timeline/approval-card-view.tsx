@@ -1,5 +1,5 @@
 // Derived from Buzz (Apache-2.0, © Block, Inc.): desktop/src/features/workflows/ui/WorkflowApprovalCard.tsx. Modified.
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   CircleCheckIcon,
   OctagonXIcon,
@@ -26,10 +26,14 @@ export interface ApprovalResolutionView {
 export interface ApprovalCardViewProps {
   /** The agent asking, e.g. "Coder · Payments". */
   agentName?: string;
+  /** Plain words, e.g. "Coder wants to run a command". Never the raw input. */
   title: string;
+  /** The agent's own short title for the call, when it adds something. */
   subtitle?: string;
-  /** Pre-stringified tool input. When provided, a "Show details" toggle appears. */
+  /** Exactly what is approved: the command or the tool input. Always one click away. */
   detail?: string;
+  /** Developer mode: the detail shows, clamped, without a click. */
+  developer?: boolean;
   /** When present, the card renders in its resolved (decided) state. */
   resolution?: ApprovalResolutionView;
   /** The agent stopped waiting without an answer: shown as denied. */
@@ -53,6 +57,7 @@ export function ApprovalCardView({
   title,
   subtitle,
   detail,
+  developer = false,
   resolution,
   expired,
   error,
@@ -63,6 +68,13 @@ export function ApprovalCardView({
   onRespond,
 }: ApprovalCardViewProps) {
   const [open, setOpen] = useState(false);
+  // Developer mode shows the detail clamped: offer "Show more" only when something is cut off.
+  const detailRef = useRef<HTMLPreElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = detailRef.current;
+    if (developer && !open && el) setCut(el.scrollHeight > el.clientHeight);
+  }, [developer, open, detail]);
   const pending = !resolution && !expired;
   const allowed = resolution?.decision === "allow";
 
@@ -91,23 +103,38 @@ export function ApprovalCardView({
           {title}
         </p>
         {subtitle && (
-          <p className="break-all font-mono text-caption1 text-text-secondary">
+          <p className="break-words text-caption1 text-text-secondary">
             {subtitle}
           </p>
         )}
       </div>
       {detail !== undefined && (
         <div>
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            className="text-caption1 text-text-secondary hover:text-text-primary"
-            aria-expanded={open}
-          >
-            {open ? "Hide details ▾" : "Show details ▸"}
-          </button>
-          {open && (
-            <pre className="scrollbar-custom mt-1 max-h-60 overflow-auto rounded-utility bg-surface-primary p-2 font-mono text-caption1">
+          {(!developer || open || cut) && (
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              className="text-caption1 text-text-secondary hover:text-text-primary"
+              aria-expanded={open}
+            >
+              {developer
+                ? open
+                  ? "Show less ▴"
+                  : "Show more ▾"
+                : open
+                  ? "Hide details ▾"
+                  : "Show details ▸"}
+            </button>
+          )}
+          {(developer || open) && (
+            <pre
+              ref={detailRef}
+              data-testid="approval-detail"
+              className={cn(
+                "scrollbar-custom mt-1 overflow-auto rounded-utility bg-surface-primary p-2 font-mono text-caption1 break-all whitespace-pre-wrap text-text-primary",
+                developer && !open ? "max-h-20" : "max-h-80",
+              )}
+            >
               {detail}
             </pre>
           )}
