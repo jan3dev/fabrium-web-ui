@@ -1,5 +1,6 @@
 import { type MatrixClient, createClient } from "matrix-js-sdk";
 import type { IStore } from "matrix-js-sdk/lib/store";
+import { clearThumbnails } from "@/lib/artifacts/thumbnail";
 import { sessionStorage_ } from "./storage";
 import { createMatrixStore, createMemoryStore } from "./store";
 import type { Credentials } from "./login";
@@ -156,6 +157,8 @@ class MatrixClientPegImpl {
       // shell — log it and sign out regardless.
       console.warn("[peg] failed to delete persisted store data on logout", err);
     }
+    // Artifact thumbnails show room content too.
+    await clearThumbnails().catch(() => undefined);
     this.reset();
   }
 

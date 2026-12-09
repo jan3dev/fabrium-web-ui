@@ -154,6 +154,50 @@ test("an agent's artifact previews sandboxed, and an annotation reaches the agen
   await expect(frame.getByRole("button", { name: "Count: 1" })).toBeVisible();
 });
 
+test("the Artifacts page lists an artifact with a cached thumbnail, opens it, and starts a new job in a room", async ({
+  page,
+  human,
+  daemon,
+}) => {
+  await openThread({ page, human, daemon }).then(({ artifact }) =>
+    artifact({ identifier: "pricing-card", type: "html", title: "Pricing card", body: HTML }),
+  );
+  await page.getByRole("link", { name: "Artifacts" }).click();
+  const tile = page.getByTestId("artifact-tile").filter({ hasText: "Pricing card" });
+  await expect(tile).toContainText("Web page");
+  // Drawn once in the browser, then kept in the Cache API for the next visit.
+  await expect(tile.locator("img")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(async () => (await (await caches.open("fabrium-thumbnails-v1")).keys()).length))
+    .toBe(1);
+  await page.reload();
+  await expect(tile.locator("img")).toBeVisible();
+
+  // Pinning is account data: the sidebar row survives a reload and opens the artifact.
+  await tile.getByRole("button", { name: "Pricing card actions" }).click();
+  await page.getByRole("menuitem", { name: "Pin to sidebar" }).click();
+  const pinned = page.getByRole("region", { name: "Pinned" }).getByRole("link", { name: "Pricing card" });
+  await expect(pinned).toBeVisible();
+  await page.reload();
+  await pinned.click();
+  await expect(page).toHaveURL(/[?&]artifact=pricing-card/);
+  await expect(page.getByTestId("artifact-panel")).toBeVisible();
+  await page.getByRole("link", { name: "Artifacts", exact: true }).click();
+  await tile.getByRole("button", { name: "Pricing card actions" }).click();
+  await page.getByRole("menuitem", { name: "Unpin from sidebar" }).click();
+  await expect(page.getByRole("region", { name: "Pinned" })).toHaveCount(0);
+
+  await tile.getByText("Pricing card", { exact: true }).click();
+  await expect(page).toHaveURL(/[?&]artifact=pricing-card/);
+  await expect(page.getByTestId("artifact-panel")).toBeVisible();
+
+  // A kind card opens the artifact's room with the kind picked in the composer; nothing is sent.
+  await page.getByRole("link", { name: "Artifacts" }).click();
+  await page.getByRole("button", { name: "New slides" }).click();
+  await page.getByRole("dialog", { name: "New slides" }).getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByTestId("create-chip")).toHaveText(/Create: Slides/);
+});
+
 test("comments: one sent to the agent and one held back, markers by author, a check reaction resolves", async ({
   page,
   human,

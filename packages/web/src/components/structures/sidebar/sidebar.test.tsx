@@ -130,6 +130,37 @@ function seedWithSubspace() {
 }
 
 describe("<Sidebar>", () => {
+  it("lists pinned artifacts from account data, each linking to the artifact in its thread", () => {
+    seed();
+    const client = MatrixClientPeg.safeGet() as unknown as { getAccountData: (t: string) => unknown };
+    const base = client.getAccountData;
+    // One event object, as the SDK keeps: the hook's snapshot must be stable.
+    const pins = {
+      getContent: () => ({
+        pins: [{ room_id: "!general:h.example", thread_id: "$root", identifier: "pricing-page", title: "Pricing page", kind: "html" }],
+      }),
+    };
+    client.getAccountData = (t) => (t === "dev.fabrium.pinned_artifacts" ? pins : base(t));
+    render(
+      <MemoryRouter>
+        <Sidebar scope={{ kind: "space", spaceId }} workforceSpaceId={spaceId} />
+      </MemoryRouter>,
+    );
+    const link = within(screen.getByRole("region", { name: "Pinned" })).getByRole("link", { name: "Pricing page" });
+    expect(link.getAttribute("href")).toContain("artifact=pricing-page");
+    expect(link.getAttribute("href")).toContain("thread=%24root");
+  });
+
+  it("shows no Pinned section without pins", () => {
+    seed();
+    render(
+      <MemoryRouter>
+        <Sidebar scope={{ kind: "space", spaceId }} workforceSpaceId={spaceId} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("region", { name: "Pinned" })).not.toBeInTheDocument();
+  });
+
   it("renders three sections and routes each room to its first-claim section", async () => {
     seed();
     const user = userEvent.setup();

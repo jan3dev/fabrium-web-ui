@@ -16,6 +16,7 @@ import { AuthCallback } from "./components/auth/auth-callback";
 import { Login } from "./components/auth/login";
 import { Register } from "./components/auth/register";
 import { AgentsRoute } from "./components/structures/agents-page";
+import { ArtifactsRoute } from "./components/structures/artifacts-page";
 import { SearchPageRoute } from "./components/structures/search-page";
 import { LobbyRoute } from "./components/structures/lobby";
 import { InboxRoute } from "./components/structures/inbox/inbox-view";
@@ -144,6 +145,7 @@ function AppRoutes({ config }: { config: AppConfig }) {
         <Route path="inbox" element={<InboxRoute />} />
         <Route path="vm" element={<VmRoute />} />
         <Route path="agents" element={<AgentsRoute />} />
+        <Route path="artifacts" element={<ArtifactsRoute />} />
       </Route>
       <Route
         path="/login"

@@ -1,7 +1,12 @@
-import { CompassIcon, FlagIcon, InboxIcon, PlusIcon } from "@/components/icons";
+import { ArtifactKindIcon } from "@/components/artifacts/artifact-card";
+import { CompassIcon, FlagIcon, GridIcon, InboxIcon, PinOffIcon, PlusIcon } from "@/components/icons";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { type Room } from "matrix-js-sdk";
 import { useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useMatch, useSearchParams } from "react-router-dom";
+import { pinKey } from "@/events/fabrium-artifact-pins";
+import { artifactPath } from "@/lib/matrix/permalinks";
+import type { ArtifactPin } from "@/model/types";
 import {
   SidebarContent,
   SidebarMenu,
@@ -13,6 +18,7 @@ import { useDirectRooms } from "../../../hooks/use-direct-rooms";
 import { useFavoriteRooms } from "../../../hooks/use-favorite-rooms";
 import { useInboxNeedsActionCount } from "../../../hooks/use-inbox";
 import { useMyPowerLevel } from "../../../hooks/use-my-power-level";
+import { toggleArtifactPin, usePinnedArtifacts } from "../../../hooks/use-pinned-artifacts";
 import { useRoomList } from "../../../hooks/use-room-list";
 import { useSectionUnread } from "../../../hooks/use-section-unread";
 import { useSpaceChildren } from "../../../hooks/use-space-children";
@@ -49,10 +55,39 @@ function SubspaceSection({ room, isAgent }: { room: Room; isAgent: (userId: stri
   );
 }
 
+function PinnedArtifactRow({ pin }: { pin: ArtifactPin }) {
+  const [params] = useSearchParams();
+  const isActive =
+    useMatch("/room/:roomId")?.params.roomId === pin.roomId &&
+    params.get("thread") === pin.threadId &&
+    params.get("artifact") === pin.identifier;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <SidebarMenuItem>
+          <SidebarMenuButton asChild isActive={isActive}>
+            <Link to={artifactPath(pin.roomId, pin.threadId, pin.identifier)}>
+              <ArtifactKindIcon kind={pin.kind} />
+              <span className="min-w-0 flex-1 truncate">{pin.title}</span>
+            </Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={() => void toggleArtifactPin(pin)}>
+          <PinOffIcon />
+          Unpin from sidebar
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 export function Sidebar({ scope, workforceSpaceId }: SidebarProps) {
   const spaceId = scope.kind === "space" ? scope.spaceId : "";
   const { pathname } = useLocation();
   const favorites = useFavoriteRooms();
+  const pins = usePinnedArtifacts();
   const dms = useDirectRooms();
   const spaceChildren = useSpaceChildren(spaceId);
   const allRooms = useRoomList();
@@ -115,6 +150,14 @@ export function Sidebar({ scope, workforceSpaceId }: SidebarProps) {
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname === "/artifacts"}>
+              <Link to="/artifacts">
+                <GridIcon aria-hidden />
+                <span>Artifacts</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           {scope.kind === "space" ? (
             <SidebarMenuItem>
               <SidebarMenuButton asChild isActive={pathname === "/"}>
@@ -127,6 +170,13 @@ export function Sidebar({ scope, workforceSpaceId }: SidebarProps) {
           ) : null}
         </SidebarMenu>
         <InvitesSection />
+        {pins.length > 0 ? (
+          <Section title="Pinned" storageKey="section:pinned-artifacts">
+            {pins.map((pin) => (
+              <PinnedArtifactRow key={pinKey(pin)} pin={pin} />
+            ))}
+          </Section>
+        ) : null}
         <Section
           title="Favorites"
           action={<UnreadBadge total={favUnread.total} highlight={favUnread.highlight} />}
