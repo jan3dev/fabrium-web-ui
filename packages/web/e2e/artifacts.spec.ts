@@ -41,6 +41,20 @@ async function sideTab(panel: Locator, name: "Properties" | "Tweaks" | "Comments
   return tab;
 }
 
+/** Code and Changes show in developer mode only. */
+async function turnOnDeveloperMode(page: Page) {
+  await page.getByRole("button", { name: /user menu/i }).click();
+  await page.getByRole("menuitem", { name: /settings/i }).click();
+  await page.getByRole("tab", { name: "Appearance" }).click();
+  // The info button says what the mode shows; Escape closes it and leaves the dialog open.
+  await page.getByRole("button", { name: "About developer mode" }).click();
+  await expect(page.getByTestId("developer-mode-info")).toContainText("Code and Changes views");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("developer-mode-info")).toHaveCount(0);
+  await page.getByTestId("developer-mode-on").click();
+  await page.keyboard.press("Escape");
+}
+
 async function openThread({ page, human, daemon }: { page: Page; human: FreshHuman; daemon: DaemonImpersonator }) {
   const join = (roomId: string) =>
     fetch(`${HS_URL}/_matrix/client/v3/join/${encodeURIComponent(roomId)}`, {
@@ -117,8 +131,8 @@ test("an agent's artifact previews sandboxed, and an annotation reaches the agen
 
   await sideTab(panel, "Comments");
   await frame.getByRole("button", { name: "Buy" }).click();
-  // The note is written in a popover beside the picked element.
-  await expect(page.getByTestId("comment-popover")).toContainText("button.cta");
+  // The note is written in a popover beside the picked element, named in plain words (the agent gets the selector).
+  await expect(page.getByTestId("comment-popover")).toContainText('Button "Buy"');
   // A style edit shows in the frame at once; cancelling the pick would drop it.
   await page.getByTestId("style-inspector").getByLabel("Radius").fill("12");
   await expect(frame.getByRole("button", { name: "Buy" })).toHaveCSS("border-radius", "12px");
@@ -481,7 +495,7 @@ test("a sketch drawn in comment mode is queued and reaches the agent as a region
   await page.mouse.move(cx + dx, cy - 5, { steps: 5 });
   await page.mouse.up();
 
-  await expect(page.getByTestId("comment-popover")).toContainText('sketch on slide 1 "Launch plan"');
+  await expect(page.getByTestId("comment-popover")).toContainText('Sketch on slide 1 "Launch plan"');
   await page.getByLabel("Annotation note").fill("make this part bigger");
   await page.getByRole("button", { name: "Add to reply" }).click();
   // Queued: it stays drawn until the reply goes out.
@@ -550,7 +564,7 @@ test("a design-system artifact shows its sections, and a member adds and edits v
   // Annotate names the token by its id.
   await sideTab(panel, "Comments");
   await frame.locator("#color-brand .name").click();
-  await expect(page.getByTestId("comment-popover")).toContainText("div#color-brand");
+  await expect(page.getByTestId("comment-popover")).toContainText('Element "brand"');
   // Another section is another document: the pick goes.
   await nav.getByRole("button", { name: /Components/ }).click();
   await expect(page.getByTestId("comment-popover")).toHaveCount(0);
@@ -585,6 +599,8 @@ test("a design-system artifact shows its sections, and a member adds and edits v
   await artifact({ identifier: "broken", type: "design-system", title: "Broken", body: "{not json" });
   await expect(panel.getByRole("heading", { name: "Broken" })).toBeVisible();
   await expect(panel).toContainText("This design system can't be shown: its content is not a valid JSON object.");
+  await expect(panel.getByTestId("artifact-tab-code")).toHaveCount(0);
+  await turnOnDeveloperMode(page);
   await panel.getByTestId("artifact-tab-code").click();
   await expect(panel.getByRole("button", { name: "Show preview" })).toBeVisible();
   await expect(panel).toContainText("{not json");
@@ -599,7 +615,7 @@ test("an owner lists a design system for the workspace; the chip names it and a 
   await artifact({ identifier: "tokens", type: "design-system", title: "Northwind", body: DESIGN_SYSTEM });
   await open();
   const threadPane = page.getByTestId("thread-pane");
-  await expect(threadPane.getByTestId("design-system-chip")).toHaveText("No design system");
+  await expect(threadPane.getByTestId("design-system-chip")).toHaveCount(0);
 
   // The human created the workforce space: as its owner, they list the system from its title menu.
   await page.getByTestId("artifact-card").click();
@@ -615,7 +631,7 @@ test("an owner lists a design system for the workspace; the chip names it and a 
   await expect(page.getByTestId("design-system-list")).toContainText("Northwind");
   await page.getByTestId("design-system-mine").selectOption("off");
   await page.keyboard.press("Escape");
-  await expect(threadPane.getByTestId("design-system-chip")).toHaveText("No design system");
+  await expect(threadPane.getByTestId("design-system-chip")).toHaveCount(0);
 
   // The choice rides on the message, so the agent learns it.
   await threadPane.getByRole("textbox", { name: /message/i }).fill("make a deck");
@@ -734,6 +750,9 @@ test("the user's edits autosave into the current version, and the agent's next v
   // A version made from an older one gets the notice and the way to the diff.
   await artifact({ identifier: "launch-deck", type: "slides", title: "Launch deck", body: SLIDES, based_on: v1 });
   await expect(panel.getByTestId("artifact-older-base")).toContainText("Made from an older version (v1)");
+  // The diff is a developer view: without the mode the note stands alone.
+  await expect(panel.getByTestId("artifact-older-base").getByRole("button", { name: "Show changes" })).toHaveCount(0);
+  await turnOnDeveloperMode(page);
   await panel.getByTestId("artifact-older-base").getByRole("button", { name: "Show changes" }).click();
   await expect(panel.getByText(/v2 → v3/)).toBeVisible();
 });
@@ -1244,6 +1263,7 @@ test("a whiteboard renders in the app; a retype and a move autosave, and Find th
   );
 
   // The source is JSON in the Code tab.
+  await turnOnDeveloperMode(page);
   await panel.getByTestId("artifact-tab-code").click();
   await expect(panel).toContainText('"text":"Ship it today"');
 });

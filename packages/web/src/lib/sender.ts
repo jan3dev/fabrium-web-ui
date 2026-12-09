@@ -9,6 +9,11 @@ export function displayNameOf(userId: string): string {
   return m ? m[1] : userId;
 }
 
+/** "Meow 🤖 · Dev" → "Meow": an agent label without its project and robot mark. */
+export function shortAgentName(label: string): string {
+  return label.split(" · ")[0]!.replace(/\s*🤖\s*$/u, "").trim() || label;
+}
+
 /** Up to two initials for a name: "Payments Team" → "PT", "ops" → "O". */
 export function initials(name: string): string {
   return name

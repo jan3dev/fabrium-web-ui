@@ -8,7 +8,9 @@ import { UserAvatar } from "@/components/user-avatar";
 import {
   buildToolSummary,
   isToolRunning,
+  plainToolLabel,
 } from "@/lib/agent-activity/tool-summary";
+import { useDeveloperMode } from "@/hooks/use-developer-mode";
 import { parseSlashCommand } from "@/lib/slash-commands";
 import type { AgentTurn } from "@/model/agent-activity";
 import { toActor } from "@/model/from-matrix";
@@ -34,10 +36,12 @@ export interface AgentActivityRow {
   activity: string;
 }
 
-export function currentActivity(turn: AgentTurn): string {
+/** Developer mode names the object ("Running pnpm test"); otherwise plain words ("Running a command"). */
+export function currentActivity(turn: AgentTurn, developer = false): string {
   for (let i = turn.items.length - 1; i >= 0; i--) {
     const item = turn.items[i]!;
     if (item.type === "tool" && isToolRunning(item)) {
+      if (!developer) return plainToolLabel(item.toolKind, 1, true);
       const s = buildToolSummary(item);
       return s.object ? `${s.verb} ${s.object}` : s.verb;
     }
@@ -78,6 +82,7 @@ export function AgentActivityBar({
   const typing = useTyping(roomId);
   const roster = useWorkforce(workforceSpaceId ?? "");
   const now = useNow();
+  const developer = useDeveloperMode();
   const [stopping, setStopping] = React.useState<ReadonlySet<string>>(
     new Set(),
   );
@@ -95,7 +100,7 @@ export function AgentActivityBar({
       key: t.id,
       agent: t.agent,
       threadRootId: t.threadRootId!,
-      activity: currentActivity(t),
+      activity: currentActivity(t, developer),
     }));
   if (threadRootId) {
     const room = client.getRoom(roomId);

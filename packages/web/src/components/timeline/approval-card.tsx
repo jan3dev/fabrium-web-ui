@@ -3,7 +3,9 @@ import { useApproval } from "../../hooks/use-approval";
 import { useMyPowerLevel } from "../../hooks/use-my-power-level";
 import { useNow } from "../../hooks/use-now";
 import { useUserName } from "../../hooks/use-user-name";
-import { buildToolSummary } from "@/lib/agent-activity/tool-summary";
+import { useDeveloperMode } from "@/hooks/use-developer-mode";
+import { approvalAction } from "@/lib/agent-activity/tool-summary";
+import { shortAgentName } from "@/lib/sender";
 import type { ApprovalView } from "@/model/agent-activity";
 import type { ActorSummary } from "@/model/types";
 import { ApprovalCardView } from "./approval-card-view";
@@ -23,23 +25,9 @@ export function ApprovalCard({
   const respondedBy = useUserName(resolution?.respondedBy ?? "", roomId);
   const now = useNow();
 
-  const input =
-    request.toolInput && typeof request.toolInput === "object" && !Array.isArray(request.toolInput)
-      ? (request.toolInput as Record<string, unknown>)
-      : null;
-  const summary = buildToolSummary({
-    type: "tool",
-    id: request.toolCallId,
-    title: request.toolTitle ?? request.toolKind ?? "Tool call",
-    toolKind: request.toolKind ?? "other",
-    status: "pending",
-    rawInput: input,
-    content: null,
-    diffs: [],
-    locations: [],
-    startedAt: 0,
-    lastActivityAt: 0,
-  });
+  const developer = useDeveloperMode();
+  const { toolKind, toolTitle, toolInput } = request;
+  const action = approvalAction(toolKind, toolTitle, toolInput);
   const blockedReason = viewerIsAgent
     ? "Only humans can answer an approval."
     : power.canSendEvent(ApprovalEventType.Response)
@@ -49,9 +37,11 @@ export function ApprovalCard({
   return (
     <ApprovalCardView
       agentName={agent.displayName}
-      title={request.toolTitle ?? request.toolKind ?? "Tool call"}
-      subtitle={summary.objectTitle ?? undefined}
-      detail={request.toolInput !== undefined ? safeStringify(request.toolInput) : undefined}
+      title={`${shortAgentName(agent.displayName)} wants to ${action}`}
+      // A generic "use a tool" gains from the agent's own title; a short one only, never a command.
+      subtitle={action === "use a tool" && toolTitle && toolTitle.length <= 80 && !toolTitle.includes("\n") ? toolTitle : undefined}
+      detail={approvalDetail(toolTitle, toolInput)}
+      developer={developer}
       resolution={resolution ? { ...resolution, respondedBy } : undefined}
       expired={expired}
       error={error ?? undefined}
@@ -62,6 +52,14 @@ export function ApprovalCard({
       onRespond={send}
     />
   );
+}
+
+/** Exactly what is approved: the command as written, then any other input; the title when there is no input. */
+function approvalDetail(title: string | undefined, input: unknown): string | undefined {
+  if (input === undefined || input === null) return title;
+  const { command, ...rest } = input as Record<string, unknown>;
+  if (typeof command !== "string") return safeStringify(input);
+  return Object.keys(rest).length > 0 ? `${command}\n\n${safeStringify(rest)}` : command;
 }
 
 function safeStringify(v: unknown): string {

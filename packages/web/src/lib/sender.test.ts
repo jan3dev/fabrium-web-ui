@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayNameOf, expandMentions, initials, nameOfMember, splitMentions } from "./sender";
+import { displayNameOf, expandMentions, initials, nameOfMember, shortAgentName, splitMentions } from "./sender";
 import type { RoomMember } from "matrix-js-sdk";
 
 function fakeMember(userId: string, name?: string): RoomMember {
@@ -60,5 +60,13 @@ describe("initials", () => {
     expect(initials("Payments Team Alpha")).toBe("PT");
     expect(initials("ops")).toBe("O");
     expect(initials("  ")).toBe("");
+  });
+});
+
+describe("shortAgentName", () => {
+  it("drops the project and the robot mark", () => {
+    expect(shortAgentName("Meow 🤖 · Dev")).toBe("Meow");
+    expect(shortAgentName("Coder · Payments")).toBe("Coder");
+    expect(shortAgentName("Alice")).toBe("Alice");
   });
 });
