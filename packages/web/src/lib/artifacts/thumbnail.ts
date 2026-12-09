@@ -30,13 +30,21 @@ export async function cachedThumbnail(key: string): Promise<Blob | null> {
   return hit ? hit.blob() : null;
 }
 
-export async function storeThumbnail(key: string, blob: Blob): Promise<void> {
-  if (typeof caches === "undefined") return;
-  await (await caches.open(CACHE)).put(cacheUrl(key), new Response(blob, { headers: { "content-type": blob.type } }));
+/** Bumped at sign-out: a thumbnail asked for before it is not stored after it. */
+let generation = 0;
+
+/** Does nothing when `from`, the generation the thumbnail was asked for in, is over. */
+export async function storeThumbnail(key: string, blob: Blob, from = generation): Promise<void> {
+  if (typeof caches === "undefined" || from !== generation) return;
+  const cache = await caches.open(CACHE);
+  // Checked again: a sign-out while `open` ran left this cache to the next user.
+  if (from !== generation) return;
+  await cache.put(cacheUrl(key), new Response(blob, { headers: { "content-type": blob.type } }));
 }
 
-/** Sign-out: the next user of this browser gets none of these. */
+/** Sign-out: the next user of this browser gets none of these, nor the ones still being drawn. */
 export async function clearThumbnails(): Promise<void> {
+  generation++;
   if (typeof caches !== "undefined") await caches.delete(CACHE);
 }
 
@@ -79,9 +87,18 @@ async function rasterize(svg: string): Promise<Blob> {
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/** One at a time: each one lays out a whole page. */
-export function renderThumbnail(kind: ArtifactKind, text: string): Promise<Blob> {
-  const run = queue.then(() => rasterize(thumbnailSvg(kind, text)));
+/**
+ * One at a time: each one lays out a whole page. Stored under `key` even if the card is
+ * gone, so the next visit reads it. Not drawn or stored once the user who asked signed out.
+ */
+export function renderThumbnail(kind: ArtifactKind, text: string, key: string): Promise<Blob> {
+  const from = generation;
+  const run = queue.then(async () => {
+    if (from !== generation) throw new Error("Signed out.");
+    const blob = await rasterize(thumbnailSvg(kind, text));
+    await storeThumbnail(key, blob, from).catch(() => undefined);
+    return blob;
+  });
   queue = run.catch(() => undefined);
   return run;
 }

@@ -8,7 +8,6 @@ import {
   EXCERPT_KINDS,
   RASTER_KINDS,
   renderThumbnail,
-  storeThumbnail,
   thumbnailKey,
 } from "@/lib/artifacts/thumbnail";
 import { fetchAuthedMedia } from "@/lib/matrix/authed-media";
@@ -266,12 +265,8 @@ export function useArtifactPreview(
   useEffect(() => {
     if (!raster || text === null || !hit || hit.blob !== null) return;
     let live = true;
-    renderThumbnail(artifact.kind, text).then(
-      async (blob) => {
-        // Stored even if the card is gone: the next visit reads it.
-        await storeThumbnail(key, blob).catch(() => undefined);
-        if (live) setCached({ key, blob });
-      },
+    renderThumbnail(artifact.kind, text, key).then(
+      (blob) => live && setCached({ key, blob }),
       // A browser that taints the canvas, or markup that does not parse: the placeholder stays.
       () => undefined,
     );

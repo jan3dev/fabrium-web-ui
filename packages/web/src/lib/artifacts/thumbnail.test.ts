@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cachedThumbnail, storeThumbnail, thumbnailKey } from "./thumbnail";
+import { cachedThumbnail, clearThumbnails, storeThumbnail, thumbnailKey } from "./thumbnail";
 
 // thumbnailSvg is not tested here: DOMPurify does not sanitize under happy-dom.
 
@@ -7,6 +7,7 @@ import { cachedThumbnail, storeThumbnail, thumbnailKey } from "./thumbnail";
 function fakeCaches() {
   const stores = new Map<string, Map<string, Response>>();
   return {
+    delete: async (name: string) => stores.delete(name),
     open: async (name: string) => {
       const store = stores.get(name) ?? new Map<string, Response>();
       stores.set(name, store);
@@ -40,5 +41,18 @@ describe("thumbnail cache", () => {
     vi.stubGlobal("caches", undefined);
     expect(await cachedThumbnail("$a")).toBeNull();
     await expect(storeThumbnail("$a", new Blob([]))).resolves.toBeUndefined();
+  });
+
+  it("does not store after sign-out a thumbnail asked for before it", async () => {
+    vi.stubGlobal("caches", fakeCaches());
+    const blob = new Blob(["png"], { type: "image/webp" });
+    await storeThumbnail("$a", blob);
+    await clearThumbnails();
+    expect(await cachedThumbnail("$a")).toBeNull();
+    // Generation 0 is the one this file's earlier stores ran in: the only sign-out is the one above.
+    await storeThumbnail("$a", blob, 0);
+    expect(await cachedThumbnail("$a")).toBeNull();
+    await storeThumbnail("$a", blob);
+    expect(await (await cachedThumbnail("$a"))?.text()).toBe("png");
   });
 });
