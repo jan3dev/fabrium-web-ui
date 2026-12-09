@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { CreateType } from "./artifacts/hint";
 import type { QuoteRef } from "./matrix/quote";
 
 /**
@@ -55,6 +56,8 @@ export const resetQuoteDrafts = quotes.reset;
 export interface ComposerFill {
   text: string;
   mention?: string;
+  /** The kind the next message asks for, as if picked from the Create menu. */
+  create?: CreateType;
 }
 
 const fills = keyedDraftStore<ComposerFill | null>(null);

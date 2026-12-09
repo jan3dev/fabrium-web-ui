@@ -124,6 +124,15 @@ export interface ArtifactVersion {
   threadRootId: string | null;
 }
 
+/** An artifact the user pinned to their sidebar (`dev.fabrium.pinned_artifacts` account data). */
+export interface ArtifactPin {
+  roomId: string;
+  threadId: string;
+  identifier: string;
+  title: string;
+  kind: ArtifactKind;
+}
+
 /** The artifact kinds a design system can be limited to (`for`, spec §5.6). */
 export type DesignSystemScope = "slides" | "design" | "motion";
 
