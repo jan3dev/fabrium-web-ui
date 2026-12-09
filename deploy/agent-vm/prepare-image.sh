@@ -11,6 +11,7 @@ REF=""
 ZOOID_HOME="${ZOOID_HOME:-$HOME/zooid}"
 REPO_URL="https://github.com/jan3dev/fabrium-web-ui.git"
 INSTALL_DOCKER=1
+NODE_VERSION=22.24.0 # same as deploy/Dockerfile
 PNPM_VERSION=12.9.1 # same as deploy/Dockerfile and provision.sh
 OPENCODE_DOCKERFILE="packages/runtime-docker/docker/agent-opencode/Dockerfile"
 # Render tools for exports the agent makes (DESIGN_MODES_SPEC.md §6.9). Each pin passed
@@ -75,16 +76,16 @@ $APT update
 $APT install -y ca-certificates curl git gnupg jq
 sudo install -m 0755 -d /etc/apt/keyrings
 
-if node -v 2>/dev/null | grep -q '^v22\.'; then
+if [ "$(node -v 2>/dev/null || true)" = "v$NODE_VERSION" ]; then
   log "Node $(node -v) already installed; skipping"
 else
-  log "Installing Node 22 from the NodeSource apt repository"
+  log "Installing Node $NODE_VERSION from the NodeSource apt repository"
   curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key |
     sudo gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
   echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" |
     sudo tee /etc/apt/sources.list.d/nodesource.list >/dev/null
   $APT update
-  $APT install -y nodejs
+  $APT install -y "nodejs=$NODE_VERSION-1nodesource1"
 fi
 
 if [ "$(pnpm -v 2>/dev/null || true)" = "$PNPM_VERSION" ]; then
@@ -139,8 +140,8 @@ done
 SERVICE_PATH="$(systemctl --user show-environment | sed -n 's/^PATH=//p')"
 [ -n "$SERVICE_PATH" ] || die "cannot read PATH from the systemd user instance"
 for path in "$PATH" "$SERVICE_PATH"; do
-  PATH="$path" node -v 2>/dev/null | grep -q '^v22\.' ||
-    die "the first node in PATH=$path is not v22; remove the other Node: $(PATH="$path" which -a node | tr '\n' ' ')"
+  [ "$(PATH="$path" node -v 2>/dev/null || true)" = "v$NODE_VERSION" ] ||
+    die "the first node in PATH=$path is not v$NODE_VERSION; remove the other Node: $(PATH="$path" which -a node | tr '\n' ' ')"
 done
 [ "$(pnpm -v 2>/dev/null || true)" = "$PNPM_VERSION" ] ||
   die "the first pnpm in PATH is not $PNPM_VERSION: $(which -a pnpm | tr '\n' ' ')"
