@@ -58,8 +58,8 @@ function SubspaceSection({ room, isAgent }: { room: Room; isAgent: (userId: stri
   );
 }
 
-// Two links, then two sections: null is a section title.
-const SKELETON_ROWS = ["w-16", "w-14", null, "w-28", "w-20", "w-32", "w-24", null, "w-24", "w-28", "w-20"];
+// Three links, then two sections: null is a section title.
+const SKELETON_ROWS = ["w-16", "w-20", "w-14", null, "w-28", "w-20", "w-32", "w-24", null, "w-24", "w-28", "w-20"];
 
 /** The room list's shape while the rooms load: the list then arrives whole, not row by row. */
 function SidebarSkeleton() {
