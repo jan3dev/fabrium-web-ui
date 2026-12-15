@@ -33,6 +33,7 @@ export function TimelineList({
   leading,
   renderEntry,
   onStartReached,
+  onViewportFilled,
   onAtBottomChange,
   ref,
 }: {
@@ -45,6 +46,8 @@ export function TimelineList({
   leading?: React.ReactNode;
   renderEntry: (item: EntryItem) => React.ReactNode;
   onStartReached?: () => void;
+  /** The loaded rows are taller than the viewport: a first screen is ready to show. */
+  onViewportFilled?: () => void;
   onAtBottomChange?: (atBottom: boolean) => void;
   ref?: React.Ref<TimelineListHandle>;
 }) {
@@ -85,12 +88,10 @@ export function TimelineList({
     if (previous.length === 0 || (appended && (atBottomRef.current || bottomArmed()))) settleAtBottom();
     // A window shorter than the viewport never scrolls, so ask for more here too.
     const scroller = hostRef.current?.firstElementChild;
-    if (
-      scroller &&
-      scroller.scrollHeight - scroller.clientHeight <= START_REACHED_PX
-    )
-      onStartReached?.();
-  }, [keys, isPrepend, settleAtBottom, bottomArmed, onStartReached]);
+    if (!scroller) return;
+    if (scroller.scrollHeight - scroller.clientHeight <= START_REACHED_PX) onStartReached?.();
+    else onViewportFilled?.();
+  }, [keys, isPrepend, settleAtBottom, bottomArmed, onStartReached, onViewportFilled]);
 
   React.useImperativeHandle(
     ref,

@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { Direction } from "matrix-js-sdk";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   makeFakeClient,
@@ -101,4 +102,32 @@ it("reacts from the action bar", async () => {
   expect(cast.sendEvent).toHaveBeenCalledWith(roomId, "m.reaction", {
     "m.relates_to": { rel_type: "m.annotation", event_id: "$a", key: "👍" },
   });
+});
+
+it("shows the skeleton, not the room intro, while the room is still loading", () => {
+  MatrixClientPeg.injectClientForTest(makeFakeClient({ userId: me }));
+  render(
+    <MemoryRouter>
+      <TimelinePanel roomId={roomId} />
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("status", { name: "Loading messages" })).toBeInTheDocument();
+  expect(screen.queryByTestId("message-channel-intro")).toBeNull();
+});
+
+it("keeps the skeleton over a part-loaded first screen, then shows the rows at once", async () => {
+  const { cast, room } = seed([["$a", ana]]);
+  room.getLiveTimeline().setPaginationToken("tok", Direction.Backward);
+  let finish!: (more: boolean) => void;
+  cast.paginateEventTimeline = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+  renderPanel();
+  // The row is loaded but one row is no screenful, and older history is on its way.
+  await waitFor(() => expect(cast.paginateEventTimeline).toHaveBeenCalled());
+  expect(screen.getByRole("status", { name: "Loading messages" })).toBeInTheDocument();
+  expect(screen.getByTestId("timeline-rows")).toHaveClass("invisible");
+
+  finish(false); // history ends here
+  await waitFor(() => expect(screen.queryByRole("status", { name: "Loading messages" })).toBeNull());
+  expect(screen.getByTestId("timeline-rows")).not.toHaveClass("invisible");
+  expect(cast.paginateEventTimeline).toHaveBeenCalledTimes(1);
 });

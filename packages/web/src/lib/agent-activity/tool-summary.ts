@@ -4,7 +4,7 @@
 // Buzz's per-tool-name classifier has nothing to match here.
 import type { DiffBlock } from "@/events/zooid-events";
 import { lineDiff } from "@/lib/line-diff";
-import type { ToolTranscriptItem } from "@/model/agent-activity";
+import type { PlanTranscriptItem, ToolTranscriptItem, TranscriptItem } from "@/model/agent-activity";
 
 export interface ToolSummary {
   verb: string;
@@ -113,4 +113,110 @@ export function buildToolSummary(item: ToolTranscriptItem): ToolSummary {
     diffs,
     stats,
   };
+}
+
+// Plain words for people who don't read tool calls (developer mode off).
+// [one, several (# = count), running]
+const PLAIN: Record<string, [string, string, string]> = {
+  execute: ["Ran a command", "Ran # commands", "Running a command"],
+  read: ["Read a file", "Read # files", "Reading a file"],
+  edit: ["Edited a file", "Edited # files", "Editing a file"],
+  delete: ["Deleted a file", "Deleted # files", "Deleting a file"],
+  move: ["Moved a file", "Moved # files", "Moving a file"],
+  search: ["Searched files", "Searched files # times", "Searching files"],
+  fetch: ["Browsed the web", "Browsed the web # times", "Browsing the web"],
+  think: ["Thought it over", "Thought it over", "Thinking"],
+  other: ["Used a tool", "Used # tools", "Using a tool"],
+};
+
+/** "Read 3 files", "Running a command". */
+export function plainToolLabel(toolKind: string, count: number, running: boolean): string {
+  const [one, several, now] = PLAIN[toolKind] ?? PLAIN.other!;
+  if (running) return now;
+  return count === 1 ? one : several.replace("#", String(count));
+}
+
+/** Consecutive tool calls of one kind, as one group; plans stay on their own. */
+export function groupToolRuns(
+  items: readonly TranscriptItem[],
+): (ToolTranscriptItem[] | PlanTranscriptItem)[] {
+  const out: (ToolTranscriptItem[] | PlanTranscriptItem)[] = [];
+  for (const item of items) {
+    const last = out.at(-1);
+    if (item.type === "plan") out.push(item);
+    else if (Array.isArray(last) && last[0]!.toolKind === item.toolKind) last.push(item);
+    else out.push([item]);
+  }
+  return out;
+}
+
+/** The host a URL really goes to: `https://good.example@evil.example/` is evil.example. */
+function hostOf(url: string | null): string | undefined {
+  try {
+    return (url && new URL(url).hostname) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A command as one line, or as argv: Codex sends `["bash", "-lc", "…"]`. */
+const hasCommand = (i: Record<string, unknown>): boolean =>
+  !!str(i.command) || (Array.isArray(i.command) && i.command.length > 0);
+
+const record = (input: unknown): Record<string, unknown> =>
+  input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+
+/**
+ * The whole path of the file an approval acts on, when the headline's last part
+ * alone does not place it: "edit config" could be the project's or ~/.ssh/config.
+ */
+export function approvalPath(input: unknown): string | null {
+  const i = record(input);
+  const fp = hasCommand(i) ? null : filePath(i);
+  return fp && fp !== shortPath(fp) ? fp : null;
+}
+
+/**
+ * What an approval asks to do, in plain words, for "Meow wants to …": "run a
+ * command", "edit auth.ts", "fetch en.wikipedia.org". Never the raw input; the
+ * card shows that separately.
+ * The headline is what a person approves on, so it must not say less than the
+ * input does: an input with a command is a command whatever kind the agent
+ * claims, and a command's headline names no host, because nothing here can tell
+ * what a shell line really contacts.
+ */
+export function approvalAction(toolKind: string | undefined, title: string | undefined, input: unknown): string {
+  const i = record(input);
+  const fp = filePath(i);
+  const kind = hasCommand(i)
+    ? "execute"
+    : toolKind && toolKind !== "other"
+      ? toolKind
+      : str(i.url)
+          ? "fetch"
+          : fp
+            ? typeof i.new_string === "string" || typeof i.content === "string"
+              ? "edit"
+              : "read"
+            : (str(i.query) ?? str(i.pattern))
+              ? "search"
+              : "other";
+  switch (kind) {
+    case "execute":
+      return "run a command";
+    case "read":
+    case "edit":
+    case "delete":
+    case "move":
+      return `${kind} ${fp ? shortPath(fp) : "a file"}`;
+    case "fetch": {
+      const host = hostOf(str(i.url));
+      return host ? `fetch ${host}` : "use the web";
+    }
+    case "search":
+      return "search files";
+    default:
+      // A tool name such as "mcp__linear__create_issue" says more than "a tool".
+      return title && title.length <= 40 && !/\s/.test(title) ? `use ${title}` : "use a tool";
+  }
 }

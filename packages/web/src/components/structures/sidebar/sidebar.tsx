@@ -8,12 +8,15 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { useDirectRooms } from "../../../hooks/use-direct-rooms";
 import { useFavoriteRooms } from "../../../hooks/use-favorite-rooms";
 import { useInboxNeedsActionCount } from "../../../hooks/use-inbox";
 import { useMyPowerLevel } from "../../../hooks/use-my-power-level";
 import { useRoomList } from "../../../hooks/use-room-list";
+import { useRoomsLoaded } from "../../../hooks/use-rooms-loaded";
 import { useSectionUnread } from "../../../hooks/use-section-unread";
 import { useSpaceChildren } from "../../../hooks/use-space-children";
 import { useWorkforce } from "../../../hooks/use-workforce";
@@ -49,7 +52,34 @@ function SubspaceSection({ room, isAgent }: { room: Room; isAgent: (userId: stri
   );
 }
 
-export function Sidebar({ scope, workforceSpaceId }: SidebarProps) {
+// Two links, then two sections: null is a section title.
+const SKELETON_ROWS = ["w-16", "w-14", null, "w-28", "w-20", "w-32", "w-24", null, "w-24", "w-28", "w-20"];
+
+/** The room list's shape while the rooms load: the list then arrives whole, not row by row. */
+function SidebarSkeleton() {
+  return (
+    <SidebarContent aria-busy="true" aria-label="Loading rooms" role="status" className="gap-0 px-2 pt-1">
+      {SKELETON_ROWS.map((width, i) =>
+        width === null ? (
+          <Skeleton key={i} className="mt-5 mb-2 ml-2 h-3 w-14 bg-sidebar-accent" />
+        ) : (
+          <div key={i} className="flex h-8 items-center gap-2 px-2">
+            <Skeleton className="size-4 shrink-0 bg-sidebar-accent" />
+            <Skeleton className={cn("h-3.5 bg-sidebar-accent", width)} />
+          </div>
+        ),
+      )}
+    </SidebarContent>
+  );
+}
+
+/** The room list; while the rooms load, its skeleton. */
+export function Sidebar(props: SidebarProps) {
+  // Two components, not an early return: the list's hooks watch its scroller, which has to exist when they mount.
+  return useRoomsLoaded() ? <SidebarRooms {...props} /> : <SidebarSkeleton />;
+}
+
+function SidebarRooms({ scope, workforceSpaceId }: SidebarProps) {
   const spaceId = scope.kind === "space" ? scope.spaceId : "";
   const { pathname } = useLocation();
   const favorites = useFavoriteRooms();

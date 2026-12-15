@@ -21,6 +21,8 @@ import { useWorkforce } from "../../hooks/use-workforce";
 import { RoomPreviewMenu } from "../previews/preview-menu";
 import { MemberStack } from "./member-stack";
 import { RoomStatusBadge } from "./room-status-badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useRoomsLoaded } from "../../hooks/use-rooms-loaded";
 
 export interface RoomHeaderProps {
   workforceSpaceId?: string | null;
@@ -56,7 +58,9 @@ export function RoomHeader({
   const { isAgent } = roster;
   const isDm = useDirectRooms().some((r) => r.roomId === roomId);
   const avatarMxc = useRoomAvatarMxc(roomId);
-  const roomName = useRoomName(roomId) ?? roomId;
+  const name = useRoomName(roomId);
+  const roomName = name ?? roomId;
+  const roomsLoaded = useRoomsLoaded();
 
   const room = client?.getRoom(roomId);
   if (!roomId || !client) return children ?? null;
@@ -88,6 +92,10 @@ export function RoomHeader({
             className="text-text-tertiary"
           />
         )}
+        {/* After a reload the room is not in the client yet: a bar, not its ID. */}
+        {name === null && !roomsLoaded ? (
+          <Skeleton aria-label="Loading room" role="status" className="mx-1 h-5 w-32" />
+        ) : (
         <h1 className="min-w-0">
           <button
             type="button"
@@ -98,6 +106,7 @@ export function RoomHeader({
             {roomName}
           </button>
         </h1>
+        )}
         {isAgentDm ? <Badge tone="agent">Agent</Badge> : null}
         <RoomStatusBadge archived={archived} encrypted={encrypted} />
         {notifState === "mute" ? (

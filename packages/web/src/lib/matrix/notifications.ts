@@ -1,4 +1,5 @@
 import type { MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
+import { approvalAction } from "@/lib/agent-activity/tool-summary";
 
 const MAX_BODY = 140;
 
@@ -48,9 +49,10 @@ export function evaluateNotification(
     const text = typeof content.body === "string" ? (content.body as string) : "New message";
     body = `${sender}: ${text}`;
   } else if (type === "dev.zooid.approval_request") {
-    // No prose to preview — tool_title is the closest thing to a summary.
-    const title = typeof content.tool_title === "string" ? (content.tool_title as string) : "a tool call";
-    body = `${agentNameFor(room, senderId)} needs approval: ${title}`;
+    // Plain words, never the raw command: tool_title is often the command itself.
+    const kind = typeof content.tool_kind === "string" ? content.tool_kind : undefined;
+    const title = typeof content.tool_title === "string" ? content.tool_title : undefined;
+    body = `${agentNameFor(room, senderId)} wants to ${approvalAction(kind, title, content.tool_input)}`;
   } else if (type === "dev.zooid.elicitation_request") {
     const question = typeof content.message === "string" ? content.message : "a question";
     body = `${agentNameFor(room, senderId)} asks: ${question}`;

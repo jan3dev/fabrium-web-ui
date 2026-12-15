@@ -12,7 +12,7 @@ import {
   TerminalIcon,
   WarningIcon,
 } from "@/components/icons";
-import { buildToolSummary, isToolRunning } from "@/lib/agent-activity/tool-summary";
+import { buildToolSummary, isToolRunning, plainToolLabel } from "@/lib/agent-activity/tool-summary";
 import { formatDuration } from "@/lib/time";
 import type { ToolTranscriptItem } from "@/model/agent-activity";
 import { ActivityRow, ActivityRowContent, ActivityRowLabel } from "./activity-row";
@@ -73,6 +73,32 @@ export function ToolItem({ item }: { item: ToolTranscriptItem }) {
       {took >= 1000 ? <span className="shrink-0 text-caption1 text-text-tertiary">{formatDuration(took)}</span> : null}
       <ActivityRowContent>
         <ToolDetailBlocks item={item} summary={summary} stalled={stalled} />
+      </ActivityRowContent>
+    </ActivityRow>
+  );
+}
+
+/**
+ * Consecutive calls of one kind in plain words ("Read 3 files"), for people who
+ * don't read tool calls. Expands to the calls themselves, input and output
+ * one more click away.
+ */
+export function ToolGroup({ items }: { items: readonly ToolTranscriptItem[] }) {
+  const first = items[0]!;
+  const running = items.some(isToolRunning);
+  const now = useStalenessTick(running);
+  const stalled = items.some((i) => isToolRunning(i) && now - i.lastActivityAt > STALL_THRESHOLD_MS);
+  const status = stalled ? "stalled" : running ? "in_progress" : items.some((i) => i.status === "failed") ? "failed" : "completed";
+  const Icon = KIND_ICONS[first.toolKind] ?? TerminalIcon;
+  return (
+    <ActivityRow testId="transcript-tool-group">
+      <Icon className="size-3.5 shrink-0 text-text-tertiary" />
+      <ActivityRowLabel verb={plainToolLabel(first.toolKind, items.length, running)} />
+      <StatusMark status={status} />
+      <ActivityRowContent className="flex flex-col gap-0.5 pl-5">
+        {items.map((item) => (
+          <ToolItem key={item.id} item={item} />
+        ))}
       </ActivityRowContent>
     </ActivityRow>
   );

@@ -170,7 +170,7 @@ test("an agent's preview opens beside its thread, shows a crash and restarts", a
   await page.getByLabel("Annotation note").fill("Strike this through when done");
   await page.getByRole("button", { name: "Add to reply" }).click();
   await expect(annotations.getByRole("listitem")).toHaveCount(2);
-  await expect(annotations).toContainText("li#milk");
+  await expect(annotations).toContainText('List item "Milk"');
   await expect(annotations).toContainText("border-radius: 12px;");
   await page.getByRole("button", { name: "Stop commenting" }).click();
 
@@ -178,7 +178,7 @@ test("an agent's preview opens beside its thread, shows a crash and restarts", a
   await thread.getByRole("textbox", { name: "Message" }).press("Enter");
   // The composer's chips go; the sent message lists the same annotations, as buttons that open the preview.
   await expect(thread.getByRole("button", { name: /^Remove annotation/ })).toHaveCount(0);
-  await expect(thread.getByRole("button", { name: /li#milk/ })).toBeVisible();
+  await expect(thread.getByRole("button", { name: /List item "Milk"/ })).toBeVisible();
 
   // Device widths persist.
   await page.getByRole("button", { name: "Phone width (390 px)" }).click();

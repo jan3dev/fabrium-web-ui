@@ -1,23 +1,45 @@
 import { CloseIcon, CommentIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useDeveloperMode } from "@/hooks/use-developer-mode";
+import { cn } from "@/lib/utils";
 import { MAX_NOTE, type ArtifactRef, type ArtifactRefDraft, type ArtifactRefTarget } from "@/lib/artifacts/refs";
 
-/** One line naming what an annotation points at. */
-export function describeTarget(t: ArtifactRefTarget): string {
-  if (t.kind === "element") return t.selector;
-  const text = t.text.replace(/\s+/g, " ").trim();
-  const quoted = `"${text.length > 60 ? `${text.slice(0, 60)}…` : text}"`;
-  return t.where ? `${t.where}: ${quoted}` : quoted;
+const TAG_LABELS: Record<string, string> = {
+  h1: "Heading", h2: "Heading", h3: "Heading", h4: "Heading", h5: "Heading", h6: "Heading",
+  p: "Paragraph", a: "Link", button: "Button", img: "Image", svg: "Graphic", li: "List item",
+  ul: "List", ol: "List", table: "Table", section: "Section", nav: "Menu", header: "Header", footer: "Footer",
+};
+
+const quote = (text: string) => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return `"${t.length > 60 ? `${t.slice(0, 60)}…` : t}"`;
+};
+
+/**
+ * One line naming what an annotation points at. Developer mode shows an element's CSS selector;
+ * otherwise the element reads as what it is and says: `Heading "Our plans"`.
+ */
+export function describeTarget(t: ArtifactRefTarget, developer: boolean): string {
+  if (t.kind === "element") {
+    if (developer) return t.selector;
+    const tag = /^<([a-z][a-z0-9]*)/i.exec(t.html.trimStart())?.[1]?.toLowerCase() ?? "";
+    const label = TAG_LABELS[tag] ?? "Element";
+    return t.text.trim() ? `${label} ${quote(t.text)}` : label;
+  }
+  // A sketch's text is its pixel region: for the agent, not for people.
+  if (!developer && t.where?.startsWith("sketch on ")) return `S${t.where.slice(1)}`;
+  return t.where ? `${t.where}: ${quote(t.text)}` : quote(t.text);
 }
 
 function RefBody({ item: r }: { item: ArtifactRef }) {
+  const developer = useDeveloperMode();
   return (
     <span className="min-w-0 flex-1">
       <span className="block truncate text-caption1 text-text-secondary">
         <span className="font-semibold text-text-primary">{r.title}</span>
         {r.preview ? ` · ${r.preview.path}` : ` v${r.version}`} ·{" "}
-        <span className="font-mono">{describeTarget(r.target)}</span>
+        <span className={cn(developer && "font-mono")}>{describeTarget(r.target, developer)}</span>
       </span>
       {r.note.trim() ? (
         <span className="block line-clamp-2 text-caption1 whitespace-pre-wrap text-text-primary">
@@ -117,6 +139,7 @@ export function AnnotationForm({
   onAdd: () => void;
   onCancel: () => void;
 }) {
+  const developer = useDeveloperMode();
   return (
     <form
       className="flex flex-col gap-2"
@@ -126,7 +149,7 @@ export function AnnotationForm({
       }}
     >
       <p className="truncate text-caption1 text-text-secondary">
-        Annotating <span className="font-mono text-text-primary">{describeTarget(target)}</span>
+        Annotating <span className={cn("text-text-primary", developer && "font-mono")}>{describeTarget(target, developer)}</span>
       </p>
       <Textarea
         aria-label="Annotation note"

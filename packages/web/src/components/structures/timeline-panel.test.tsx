@@ -59,8 +59,9 @@ describe("<TimelinePanel />", () => {
     const turn = await screen.findByTestId("agent-turn");
     expect(screen.getAllByTestId("agent-turn")).toHaveLength(1);
     expect(turn).toHaveTextContent(/is working · 2 tools/);
-    expect(turn).toHaveTextContent("Bash");
-    expect(turn).toHaveTextContent("Grep");
+    // Outside developer mode a run of one kind reads as one plain line.
+    expect(turn).toHaveTextContent("Running a command");
+    expect(turn).not.toHaveTextContent("Bash");
   });
 
   it("does not render unknown dev.zooid.* events (forward-compat)", async () => {
