@@ -37,6 +37,7 @@ import {
   useThreadArtifacts,
 } from "@/hooks/use-artifacts";
 import { useActor } from "@/hooks/use-actor";
+import { useDeveloperMode } from "@/hooks/use-developer-mode";
 import { useAgentFocus } from "@/hooks/use-agent-focus";
 import { useArtifactComments } from "@/hooks/use-artifact-comments";
 import { assetDataUrls, uploadAsset, useArtifactAssets } from "@/hooks/use-artifact-assets";
@@ -149,7 +150,7 @@ import {
 } from "./artifact-menus";
 import { ArtifactPreview, type ArtifactPreviewHandle, PrintFrame } from "./artifact-preview";
 import { CommentList, FramePins } from "./artifact-comments";
-import { AnnotationForm } from "./artifact-refs";
+import { AnnotationForm, describeTarget } from "./artifact-refs";
 import { ArtifactTextView } from "./artifact-text-view";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { ExportMenu } from "./export-menu";
@@ -204,6 +205,7 @@ export function ArtifactPanel({
   workforceSpaceId: string | null;
 }) {
   const isMobile = useIsMobile();
+  const developer = useDeveloperMode();
   const route = useArtifactRoute();
   // One pass over the thread for the versions and the comments.
   const thread = useThreadEntries(roomId, threadRootId, workforceSpaceId);
@@ -228,8 +230,11 @@ export function ArtifactPanel({
 
   const previewable = current !== undefined && current.kind !== "code";
   const [tabChoice, setTab] = useState<Tab>("preview");
-  const tab: Tab =
-    tabChoice === "changes" && !previous
+  // Source and diffs are for developer mode; an artifact that is only code still shows its code.
+  const showSource = developer || !previewable;
+  const tab: Tab = !showSource
+    ? "preview"
+    : tabChoice === "changes" && !previous
       ? "preview"
       : tabChoice === "preview" && !previewable
         ? "code"
@@ -1061,8 +1066,8 @@ export function ArtifactPanel({
 
   const tabs = [
     ...(previewable ? [{ value: "preview" as const, label: "Preview", Icon: EyeIcon }] : []),
-    { value: "code" as const, label: "Code", Icon: CodeIcon },
-    ...(previous ? [{ value: "changes" as const, label: "Changes", Icon: FileDiffIcon }] : []),
+    ...(showSource ? [{ value: "code" as const, label: "Code", Icon: CodeIcon }] : []),
+    ...(showSource && previous ? [{ value: "changes" as const, label: "Changes", Icon: FileDiffIcon }] : []),
   ];
 
   const nextTab = tabs.length > 1 ? tabs[(tabs.findIndex((t) => t.value === tab) + 1) % tabs.length] : undefined;
@@ -1179,7 +1184,7 @@ export function ArtifactPanel({
       </div>
       {/* ponytail: annotation styles are desktop only; a phone's sheet has no room for them. */}
       {srcdoc !== null && !isMobile && target?.kind === "element" ? (
-        <StyleInspector sheet selector={target.selector} values={draft.values} onChange={draft.change} />
+        <StyleInspector sheet selector={describeTarget(target, developer)} values={draft.values} onChange={draft.change} />
       ) : null}
       <div className="border-t border-border p-3">
         <CommentList
@@ -1294,7 +1299,7 @@ export function ArtifactPanel({
               : `Made from an older version${current.madeFromOlder.version ? ` (v${current.madeFromOlder.version})` : ""}.`}{" "}
             Changes made since then may be missing.
           </span>
-          {tab === "changes" || !previous ? null : (
+          {tab === "changes" || !previous || !showSource ? null : (
             <Button size="xs" variant="utility" onClick={() => selectTab("changes")}>
               Show changes
             </Button>

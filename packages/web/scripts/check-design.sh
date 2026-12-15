@@ -31,7 +31,7 @@ fail "Desktop/Nostr dependency" "$(src_grep '@tauri-apps/|nostr-tools')"
 banned="aq""ua|ja""n3"
 fail "Upstream name in packages/web" "$(grep -rniE "$banned" . \
   --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=test-results \
-  --exclude-dir=storybook-static --exclude-dir=playwright-report \
+  --exclude-dir=playwright-report \
   --exclude-dir=artifact-runtime)"
 
 [ "$status" -eq 0 ] && echo "check-design: ok"

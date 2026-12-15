@@ -18,10 +18,15 @@ import { TimelineRow } from "../timeline/timeline-row";
 import { TimelineSkeleton } from "../timeline/timeline-skeleton";
 import { useMessageActions } from "../timeline/use-message-actions";
 import { UnreadPill } from "../ui/unread-pill";
+import { cn } from "../../lib/utils";
 
 const HIGHLIGHT_MS = 2500;
 /** Pages to walk back looking for a `?event=` target before giving up. */
 const MAX_HIGHLIGHT_PAGES = 10;
+// ponytail: a fixed wait. A room whose history is mostly thread events can take
+// many pages to fill a screen; past this, show what has loaded and let the rest
+// page in above. Tie it to pages fetched if one number stops fitting.
+const REVEAL_AFTER_MS = 2000;
 
 /**
  * The oldest message from someone else after my read receipt, among messages
@@ -112,15 +117,32 @@ export function TimelinePanel({
     if (!firstUnreadId) setFirstUnreadId(firstUnreadAfter(entries, readUpTo, me, openedAt));
   }, [entries, readUpTo, me, openedAt, firstUnreadId]);
 
-  // One-shot prefetch on room open, so a room with a short sync window settles
-  // at the start of its history. Not marked done while hasMore is false: the
-  // token may not have arrived yet.
-  const prefetchedRef = useRef<string | null>(null);
+  // One reveal per open: the skeleton covers the list until a screenful of rows
+  // is in or history ends, so rows don't pop in page by page.
+  const roomLoaded = !!client?.getRoom(roomId);
+  const [revealed, setRevealed] = useState(false);
+  const settled = revealed || (roomLoaded && !hasMore);
   useEffect(() => {
-    if (prefetchedRef.current === roomId || !hasMore) return;
-    prefetchedRef.current = roomId;
-    void loadMore();
-  }, [roomId, hasMore, loadMore]);
+    if (settled) setRevealed(true);
+  }, [settled]);
+  useEffect(() => {
+    const t = setTimeout(() => setRevealed(true), REVEAL_AFTER_MS);
+    return () => clearTimeout(t);
+  }, []);
+  // Set in the list's layout effect, so the paging effect below already sees it
+  // on the first commit: a room in memory that fills the screen opens without a request.
+  const filledRef = useRef(false);
+  const onViewportFilled = useCallback(() => {
+    filledRef.current = true;
+    setRevealed(true);
+  }, []);
+
+  // Page back while there is nothing to show (an agent room's sync window is
+  // often all thread events) or the first screen is not full yet. After the
+  // reveal, TimelineList asks for more itself as the reader nears the top.
+  useEffect(() => {
+    if ((entries.length === 0 || (!settled && !filledRef.current)) && hasMore && !loading) void loadMore();
+  }, [entries.length, settled, hasMore, loading, loadMore]);
 
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const highlightRef = useRef<{ id: string | null; pages: number }>({
@@ -179,41 +201,50 @@ export function TimelinePanel({
     if (hasMore && !loading) void loadMore();
   }, [hasMore, loading, loadMore]);
 
-  if (entries.length === 0) {
-    return (
-      <div className="flex h-full flex-col justify-end overflow-y-auto">
-        {hasMore || pendingRootIds.length > 0 ? (
-          <TimelineSkeleton />
-        ) : (
-          <RoomIntroFor roomId={roomId} />
-        )}
-      </div>
-    );
-  }
+  const empty = entries.length === 0;
+  // No room yet: the store is still loading after a reload. Not "the beginning of the channel".
+  const covered = empty ? !roomLoaded || hasMore || pendingRootIds.length > 0 : !settled;
 
   return (
     <div className="relative h-full">
-      <TimelineList
-        ref={listRef}
-        entries={entries}
-        historyExhausted={!hasMore}
-        firstUnreadId={firstUnreadId}
-        leading={<RoomIntroFor roomId={roomId} />}
-        onStartReached={onStartReached}
-        onAtBottomChange={onAtBottomChange}
-        renderEntry={(item) => (
-          <TimelineRow
-            entry={item.entry}
-            roomId={roomId}
-            actions={actions}
-            isContinuation={item.isContinuation}
-            isFollowedByContinuation={item.isFollowedByContinuation}
-            highlighted={highlighted === item.entry.message.id}
-            fillingGapId={pendingGapId}
-            onFillGap={fillGap}
+      {empty ? (
+        covered ? null : (
+          <div className="flex h-full flex-col justify-end overflow-y-auto">
+            <RoomIntroFor roomId={roomId} />
+          </div>
+        )
+      ) : (
+        // Hidden, not unmounted: the list measures its rows and settles at the bottom under the skeleton.
+        <div className={cn("h-full", covered && "invisible")} data-testid="timeline-rows">
+          <TimelineList
+            ref={listRef}
+            entries={entries}
+            historyExhausted={!hasMore}
+            firstUnreadId={firstUnreadId}
+            leading={<RoomIntroFor roomId={roomId} />}
+            onStartReached={onStartReached}
+            onViewportFilled={onViewportFilled}
+            onAtBottomChange={onAtBottomChange}
+            renderEntry={(item) => (
+              <TimelineRow
+                entry={item.entry}
+                roomId={roomId}
+                actions={actions}
+                isContinuation={item.isContinuation}
+                isFollowedByContinuation={item.isFollowedByContinuation}
+                highlighted={highlighted === item.entry.message.id}
+                fillingGapId={pendingGapId}
+                onFillGap={fillGap}
+              />
+            )}
           />
-        )}
-      />
+        </div>
+      )}
+      {covered ? (
+        <div className="absolute inset-0">
+          <TimelineSkeleton />
+        </div>
+      ) : null}
       {unseen > 0 ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
           <UnreadPill

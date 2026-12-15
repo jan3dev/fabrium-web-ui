@@ -7,6 +7,7 @@ import {
   decodeElicitationRequest,
   findElicitationResolution,
 } from "@/events/elicitation";
+import { approvalAction } from "@/lib/agent-activity/tool-summary";
 import type { ApprovalView } from "./agent-activity";
 import { type Roster, toTimelineMessages } from "./from-matrix";
 import type { TimelineMessage } from "./types";
@@ -29,7 +30,7 @@ export interface InboxItem {
 function previewOf(m: TimelineMessage): string {
   if (m.kind === "approval") {
     const { request } = m.raw as ApprovalView;
-    return `Wants to use ${request.toolTitle ?? request.toolKind ?? "a tool"}`;
+    return `Wants to ${approvalAction(request.toolKind, request.toolTitle, request.toolInput)}`;
   }
   if (m.kind === "question") return decodeElicitationRequest(m.raw as MatrixEvent)?.message ?? "";
   return m.body;

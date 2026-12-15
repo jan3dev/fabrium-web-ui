@@ -241,7 +241,7 @@ Room membership is read as the preview's agent, with its workstation's appservic
 | --- | --- | --- |
 | **M1: local** | Everything over loopback in `zooid dev`: supervisor, tools, tunnel, gateway on `*.preview.localhost`, event, card, panel, states, Logs tab, flags | e2e: an agent starts a Vite app in `zooid dev`; the user opens it, HMR updates on edit, a crash shows logs and Restart works |
 | **M2: VM** | Tunnel over the internet, `PREVIEW_DOMAIN`, Caddy block, DNS-01 certificate, token revocation, VM config, Expo Go | The same e2e against an agent VM behind NAT; an agent starts an Expo app on the VM, the user scans the QR code with Expo Go on a phone, and an edit reaches the phone through Fast Refresh |
-| **M3: fix loop** | Bridge (URL bar, Back/Forward, console), Ask agent to fix, annotate, device widths, header list, mobile | axe passes in both themes; stories for card, toolbar, drawer and each state |
+| **M3: fix loop** | Bridge (URL bar, Back/Forward, console), Ask agent to fix, annotate, device widths, header list, mobile | axe passes in both themes |
 
 ## 9. To-dos
 
@@ -249,21 +249,21 @@ All code is in this repo. The split is by where it runs.
 
 ### 9.1 Web UI (`packages/web`)
 
-These can start now against a mocked API and fixture events. Storybook and unit tests need no backend.
+These can start now against a mocked API and fixture events. Unit tests need no backend.
 
 - [x] M1: Add `previews?: boolean` to `RuntimeConfig` and `loadRuntimeConfig` (`client/runtime-config.ts`), with a resolver in `client/feature-flags.ts` that defaults to off. Add a test.
 - [x] M1: Add `Preview`, `PreviewStatus` and `PreviewSession` to `model/types.ts`.
 - [x] M1: Add the decoder `events/fabrium-preview.ts` with a vitest. Sender must be a roster agent; ignore the event in encrypted rooms.
 - [x] M1: Add the API calls to `client/fabrium-api.ts`: `listPreviews`, `getPreview`, `createPreviewSession`, `restartPreview`, `stopPreview`.
 - [x] M1: Add `hooks/use-previews.ts` (fold events per room, thread and ID) and `hooks/use-preview-status.ts` (polls every 1.5 s, keeps a 64 KB log tail).
-- [x] M1: Add `components/previews/preview-card.tsx` with a story, rendered in the timeline for the event.
+- [x] M1: Add `components/previews/preview-card.tsx`, rendered in the timeline for the event.
 - [x] M1: Add `components/previews/preview-panel.tsx` (container) and mount it in `logged-in-view.tsx` on `?preview=`, mutually exclusive with `?artifact=`.
-- [x] M1: Add `components/previews/preview-state.tsx` (Starting, Crashed, Stopped, Offline) with a story per state.
-- [x] M1: Add `components/previews/preview-console.tsx` with the Logs tab, and a story.
+- [x] M1: Add `components/previews/preview-state.tsx` (Starting, Crashed, Stopped, Offline).
+- [x] M1: Add `components/previews/preview-console.tsx` with the Logs tab.
 - [x] M1: Add the e2e spec `e2e/previews.spec.ts` (Tuwunel; the preview API and origin are mocked with `page.route`).
 - [x] M1: Run it for real: an agent in `zooid dev` with `previews: true` starts a Vite app; open it, edit (HMR), crash, restart.
 - [x] M2: `kind` in the decoder and the view model (missing = `web`).
-- [x] M2: **Open on phone** popover (`components/previews/preview-phone.tsx`, with a story): QR code of the `exps://` session URL, Copy link, expiry. Shown for `kind: "expo"` when the preview origin is https. QR encoder: `uqr` (D9). In the panel header only; the card opens the panel.
+- [x] M2: **Open on phone** popover (`components/previews/preview-phone.tsx`): QR code of the `exps://` session URL, Copy link, expiry. Shown for `kind: "expo"` when the preview origin is https. QR encoder: `uqr` (D9). In the panel header only; the card opens the panel.
 - [x] M2: Panel message for an Expo app without a web build. The supervisor reports `web: false` when the app's `package.json` has no `react-native-web`.
 - [x] M3: Bridge messages: path field, Back/Forward, Console tab and error badge.
 - [x] M3: **Ask agent to fix** fills the thread composer (agent @mention, error, path).

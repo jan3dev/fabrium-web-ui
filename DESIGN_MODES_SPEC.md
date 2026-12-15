@@ -342,7 +342,7 @@ dev.fabrium.design_systems   (state_key "")
 - Properties is closed by default and remembers its state per user. While it is closed, a floating toolbar over the selection holds the five most used controls.
 - Mobile: no rail and no properties panel. Preview cards are a horizontal strip, properties open as a sheet, direct editing is limited to retype, delete and the slide menu.
 - Only humans see edit controls. Agents see the viewer (as for Annotate today).
-- All new presentational components get a story. Colors come from tokens; the canvas chrome uses no new color.
+- Colors come from tokens; the canvas chrome uses no new color.
 
 ### 6.2 Slides
 
@@ -494,7 +494,7 @@ Single-letter keys work only when no text is being edited and focus is on the ca
 | **2: structure** | The user writes versions (§5.2): slide and artboard menus (add, duplicate, copy, paste, move, skip, delete, rename), notes editing, design-system values edited and added on the page, undo/redo, Restore, Duplicate artifact, changed marks | e2e: the user reorders and skips slides, the agent then edits slide 2 with `edits` and the result contains both changes |
 | **3: canvas** | Edit pipeline (§5.3), selection, layers list, move, resize, retype, insert tools, drop files, assets (§5.4), group, order, align, snapping, the full properties panel, all-artboards canvas, floating toolbar, keyboard table | e2e: insert a text box and an image, restyle them, reload, and the version holds them; a malicious frame cannot write markup into a version (unit test on the op validator) |
 | **4: working with the agent** | Mode picker and slash commands, tool text for questions, variations and placeholders, persistent comments, tweaks, design systems across threads (§5.6) with themes, fonts, icons, repo sync and the composer chip, live agent cursor | A deck made in a new thread uses the workspace's default design system without being told |
-| **5: more modes and export** | Whiteboard, motion, PowerPoint / Google Slides / PNG / MP4 through the agent, "Build this", templates, drawing on the canvas | Each new kind has its viewer, stories and an e2e; a `.pptx` made by the agent opens with editable text |
+| **5: more modes and export** | Whiteboard, motion, PowerPoint / Google Slides / PNG / MP4 through the agent, "Build this", templates, drawing on the canvas | Each new kind has its viewer and an e2e; a `.pptx` made by the agent opens with editable text |
 
 Levels 1 and 2 need no change to the preview frame's trust model; the PDF export's short-lived print frame alone adds `allow-modals` (§12). Level 3 is the largest and should be split by tool when it is planned.
 
@@ -505,7 +505,7 @@ Levels 1 and 2 need no change to the preview frame's trust model; the PDF export
 Level 1:
 
 - [x] `lib/artifacts/frames.ts`: read notes, `data-skip` and `data-transition` from the inert source instead of the frame's report.
-- [x] `components/artifacts/frame-card.tsx` (preview card, §5.5) with a story; use it in `frame-rail.tsx`.
+- [x] `components/artifacts/frame-card.tsx` (preview card, §5.5); use it in `frame-rail.tsx`.
 - [x] Grid view in `artifact-panel.tsx`; zoom steps and keys for slides.
 - [x] Notes area under the slide (read-only); presenter route and `BroadcastChannel` sync; Present menu.
 - [x] Transitions in `framesRuntime` (`srcdoc.ts`), off under `prefers-reduced-motion`.
@@ -528,7 +528,7 @@ Level 3:
 
 - [x] Stamp and strip `data-fab-id`; op messages in `PreviewMessage`; op validator with tests.
 - [x] Editor runtime in the hook script: selection box, handles, drag, text editing, snapping. (The file drop target comes with assets.)
-- [x] `components/artifacts/canvas-toolbar.tsx`, `layers-list.tsx`, floating toolbar; stories.
+- [x] `components/artifacts/canvas-toolbar.tsx`, `layers-list.tsx`, floating toolbar.
 - [x] Extend `style-inspector.tsx` and `styles.ts` to the sections in §6.5; color picker with design-system colors and contrast.
 - [x] Assets: upload, `mxc` resolution, bytes into the frame, CSP `font-src blob:`, inlining on download; Image and Video tools, file drop on the canvas.
 - [x] All-artboards canvas with pan and zoom.

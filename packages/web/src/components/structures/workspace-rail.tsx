@@ -25,6 +25,8 @@ import { useSpaceUnread } from "../../hooks/use-space-unread";
 import type { UnreadCounts } from "../../hooks/use-unread";
 import { initials } from "../../lib/sender";
 import type { Scope } from "./sidebar/scope";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useRoomsLoaded } from "../../hooks/use-rooms-loaded";
 
 const MAX_BADGE = 99;
 
@@ -199,6 +201,7 @@ export function WorkspaceRail({
   className?: string;
 }) {
   const workspaces = useWorkspaces();
+  const roomsLoaded = useRoomsLoaded();
   const scopeCurrent = !vm?.active && !agents?.active;
 
   return (
@@ -226,10 +229,12 @@ export function WorkspaceRail({
           <BotIcon aria-hidden />
         </RailButton>
       ) : null}
-      {workspaces.length > 0 ? (
+      {workspaces.length > 0 || !roomsLoaded ? (
         <span aria-hidden className="h-px w-6 shrink-0 bg-sidebar-border" />
       ) : null}
-      {workspaces.map((space) => (
+      {/* All at once when the rooms are in, not one by one as the cache is read. */}
+      {roomsLoaded ? null : <Skeleton aria-hidden className="size-9 shrink-0 rounded-card bg-sidebar-accent" />}
+      {(roomsLoaded ? workspaces : []).map((space) => (
         <WorkspaceButton
           key={space.roomId}
           space={space}

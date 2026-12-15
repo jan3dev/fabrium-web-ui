@@ -19,7 +19,7 @@ export function RoomView() {
   const highlightEventId = searchParams.get("thread")
     ? undefined
     : (searchParams.get("event") ?? undefined);
-  // Undefined outside the logged-in shell (tests, stories).
+  // Undefined outside the logged-in shell (tests).
   const workforceSpaceId =
     useOutletContext<LoggedInOutletContext | undefined>()?.spaceId ?? null;
   const known = useRoomKnown(roomId ?? "");

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ClientEvent, Direction, type Room, RoomEvent } from "matrix-js-sdk";
 import { MatrixClientPeg } from "../client/peg";
 import { oldestTimeline } from "./use-timeline";
@@ -26,7 +26,13 @@ function snapshotHasMore(roomId: string): boolean {
  * matrix-js-sdk emits Room.timeline for each new event, so consumers using
  * useTimeline / useThread will pick up the additions automatically.
  */
-export function useLoadMoreHistory(roomId: string, limit = 50) {
+// ponytail: one fixed page size. In an agent room nearly every event is a
+// thread event (tool calls and their updates), so a 50-event page added about
+// one top-level row and filling a screen took 10+ sequential round trips. Make
+// it adaptive if pages of large tool payloads ever show up as slow downloads.
+const PAGE_SIZE = 250;
+
+export function useLoadMoreHistory(roomId: string, limit = PAGE_SIZE) {
   const [state, setState] = useState<State>(() => ({
     loading: false,
     hasMore: snapshotHasMore(roomId),
@@ -84,11 +90,15 @@ export function useLoadMoreHistory(roomId: string, limit = 50) {
     };
   }, [roomId]);
 
+  // A ref, not state.loading: two callers in one commit (the panel and the list)
+  // both see the same render's state.
+  const inFlight = useRef(false);
   const loadMore = useCallback(async () => {
-    if (state.loading || !state.hasMore) return;
+    if (inFlight.current || !state.hasMore) return;
     const client = MatrixClientPeg.safeGet();
     const room = client?.getRoom(roomId);
     if (!client || !room) return;
+    inFlight.current = true;
     setState((s) => ({ ...s, loading: true }));
     try {
       const timeline = oldestTimeline(room);
@@ -100,8 +110,10 @@ export function useLoadMoreHistory(roomId: string, limit = 50) {
     } catch (err) {
       console.warn(`[useLoadMoreHistory] paginate(${roomId}) failed:`, err);
       setState({ loading: false, hasMore: false });
+    } finally {
+      inFlight.current = false;
     }
-  }, [roomId, limit, state.loading, state.hasMore]);
+  }, [roomId, limit, state.hasMore]);
 
   return { loadMore, loading: state.loading, hasMore: state.hasMore };
 }

@@ -19,7 +19,7 @@ function TooltipProvider({
 }
 
 // Carries its own provider (500ms delay) so a tooltip works in any subtree,
-// including stories and tests.
+// including tests.
 function Tooltip({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {

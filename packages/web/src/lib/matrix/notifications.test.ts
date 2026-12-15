@@ -91,13 +91,13 @@ describe("evaluateNotification — agent event types", () => {
       roomId,
       type: "dev.zooid.approval_request",
       sender: "@claude:example.org",
-      content: { tool_title: "Run tests" },
+      content: { tool_kind: "execute", tool_title: "pnpm test", tool_input: { command: "pnpm test" } },
     });
     expect(evaluateNotification(client, room, ev)).toEqual({
       roomId,
       eventId: "$a1",
       title: "general",
-      body: "claude needs approval: Run tests",
+      body: "claude wants to run a command",
     });
   });
 

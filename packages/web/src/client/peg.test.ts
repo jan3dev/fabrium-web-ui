@@ -50,6 +50,25 @@ describe("MatrixClientPeg", () => {
     expect(stopSpy).toHaveBeenCalled();
   });
 
+  it("writes the sync cache when the tab is hidden, and stops after reset", () => {
+    const store = new MemoryStore();
+    const save = vi.spyOn(store, "save");
+    setStoreFactoryForTest(() => store);
+    MatrixClientPeg.set(creds);
+    const hide = (state: "hidden" | "visible") => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    hide("visible");
+    expect(save).not.toHaveBeenCalled();
+    hide("hidden");
+    expect(save).toHaveBeenCalledWith(true);
+    MatrixClientPeg.reset();
+    hide("hidden");
+    expect(save).toHaveBeenCalledTimes(1);
+    hide("visible");
+  });
+
   it("subscribe returns an unsubscribe fn", () => {
     const onChange = vi.fn();
     const unsub = MatrixClientPeg.subscribe(onChange);

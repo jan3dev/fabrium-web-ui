@@ -23,7 +23,6 @@ Status: work packages W0–W7 are done (last commits `aebb1db` W7 and `75881fb` 
 ## 3. Known issues
 
 - A room without a name shows its raw ID in the room intro with a `#` prefix (e.g. `#@zoon_test_bridge:localhost`). Predates W7.
-- `@storybook/addon-vitest` is a devDependency but is not registered in `.storybook/main.ts`. Remove it, or wire it up so story a11y checks run (`parameters.a11y.test` is `"todo"`).
 
 ## 4. Backlog
 

@@ -25,6 +25,7 @@ import {
   writeLayout,
   writeScale,
 } from "@/lib/artifacts/styles";
+import { useDeveloperMode } from "@/hooks/use-developer-mode";
 import { cn } from "@/lib/utils";
 
 /** `Input` at the inspector's size; `NativeSelect` gets the same override. */
@@ -325,6 +326,8 @@ export function StyleInspector({
   /** In the side panel or a sheet: full width, no side border, no heading (the tab names it). */
   sheet?: boolean;
 }) {
+  // A selector reads as code; the plain label outside developer mode does not.
+  const developer = useDeveloperMode();
   const has = (p: StyleProp) => props.includes(p);
   const set = (prop: StyleProp) => (value: string) => onChange({ [prop]: value });
   const px = (prop: StyleProp) => (n: number) => onChange({ [prop]: `${n}px` });
@@ -349,7 +352,7 @@ export function StyleInspector({
     >
       <div>
         {sheet ? null : <h3 className="font-heading text-body2 font-semibold">{title}</h3>}
-        <p className="truncate font-mono text-caption2 text-text-tertiary" title={selector ?? undefined}>
+        <p className={cn("truncate text-caption2 text-text-tertiary", developer && "font-mono")} title={selector ?? undefined}>
           {selector ?? "Nothing selected"}
         </p>
       </div>

@@ -4,6 +4,7 @@ import { type MatrixEvent, RoomMember } from "matrix-js-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeFakeClient, makeRoom, mkMatrixEvent, pushTimelineEvent } from "../../../test/factories";
 import { MatrixClientPeg } from "../../client/peg";
+import { setDeveloperMode } from "@/hooks/use-developer-mode";
 import { AgentActivityBar } from "./agent-activity-bar";
 
 const me = "@me:h.example";
@@ -44,7 +45,11 @@ describe("<AgentActivityBar />", () => {
     render(<AgentActivityBar roomId={roomId} />);
     expect(screen.queryByTestId("agent-activity-bar")).toBeNull();
     emit("dev.zooid.tool_call", { tool_call_id: "t1", title: "Run", kind: "execute", raw_input: { command: "pnpm test" } });
+    expect(screen.getByTestId("agent-activity-bar")).toHaveTextContent("Running a command");
+    expect(screen.getByTestId("agent-activity-bar")).not.toHaveTextContent("pnpm test");
+    act(() => setDeveloperMode(true));
     expect(screen.getByTestId("agent-activity-bar")).toHaveTextContent("Running pnpm test");
+    act(() => setDeveloperMode(false));
     emit("dev.zooid.turn.end", { agent_id: "coder" });
     expect(screen.queryByTestId("agent-activity-bar")).toBeNull();
   });

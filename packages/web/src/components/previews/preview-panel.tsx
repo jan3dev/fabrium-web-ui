@@ -7,7 +7,8 @@ import {
 } from "@/client/fabrium-api";
 import { MatrixClientPeg } from "@/client/peg";
 import { FramePins } from "@/components/artifacts/artifact-comments";
-import { AnnotationForm } from "@/components/artifacts/artifact-refs";
+import { AnnotationForm, describeTarget } from "@/components/artifacts/artifact-refs";
+import { useDeveloperMode } from "@/hooks/use-developer-mode";
 import { StyleInspector } from "@/components/artifacts/style-inspector";
 import { AppWindowIcon, CloseIcon, EllipsisIcon } from "@/components/icons";
 import {
@@ -95,6 +96,7 @@ export function PreviewPanel({
 }) {
   const { agentId, name } = preview;
   const isMobile = useIsMobile();
+  const developer = useDeveloperMode();
   const route = usePreviewRoute();
   const event = useThreadPreviews(roomId, threadRootId, workforceSpaceId).find(
     (p) => p.author.id === agentId && p.name === name,
@@ -419,7 +421,7 @@ export function PreviewPanel({
           {/* ponytail: desktop only; on a phone the panel has no room beside the app. Add a sheet when asked. */}
           {annotating && live && !isMobile && target?.target.kind === "element" ? (
             <StyleInspector
-              selector={target.target.selector}
+              selector={describeTarget(target.target, developer)}
               values={draft.values}
               onChange={draft.change}
               props={PREVIEW_STYLE_PROPS}
