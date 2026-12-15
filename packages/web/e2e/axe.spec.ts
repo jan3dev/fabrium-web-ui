@@ -469,6 +469,13 @@ for (const theme of ["light", "dark"] as const) {
         .waitFor(),
     );
     await sweep("/invites", () => page.getByRole("main").waitFor());
+    // The new-job cards, and the grid with a thumbnail, a placeholder and the open card menu.
+    await sweep("/artifacts", async () => {
+      await page.getByTestId("artifact-tile").filter({ hasText: "Deck" }).locator("img").waitFor();
+      await page.getByRole("button", { name: "Board actions" }).click();
+      await page.getByRole("menuitem", { name: "Copy link" }).waitFor();
+    });
+    await sweepDialog("/artifacts: New slides", () => page.getByRole("button", { name: "New slides" }).click());
     await sweep("/vm", text("tango"));
     await sweepDialog("/vm: Move to project", async () => {
       await page.getByRole("button", { name: "Actions for kilo" }).click();

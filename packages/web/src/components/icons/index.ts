@@ -86,6 +86,8 @@ export {
   Pause as PauseIcon,
   Paperclip as PaperclipIcon,
   Pencil as PencilIcon,
+  Pin as PinIcon,
+  PinOff as PinOffIcon,
   Play as PlayIcon,
   Plus as PlusIcon,
   Presentation as PresentationIcon,

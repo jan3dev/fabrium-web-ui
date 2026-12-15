@@ -77,10 +77,11 @@ export function Composer({ roomId, threadRootEventId, workforceSpaceId = null }:
     hint === "slides" || hint === "design" || hint === "motion" ? hint : undefined,
   );
   const fill = useComposerFill(roomId, threadId);
-  // Text another view put here (a preview's "Ask agent to fix"): taken once, then cleared.
+  // Text another view put here (a preview's "Ask agent to fix", the Artifacts page's kinds): taken once, then cleared.
   useEffect(() => {
     if (!fill || !input.current) return;
-    input.current.fill(fill.text, fill.mention);
+    if (fill.create) setHint(fill.create);
+    if (fill.text || fill.mention) input.current.fill(fill.text, fill.mention);
     setComposerFill(roomId, threadId, null);
   }, [fill, roomId, threadId]);
 
