@@ -6,7 +6,7 @@
 ARG PREVIEW_DNS_PROVIDER=
 
 # ---- build: install all deps and build every workspace package (CLI + web) ----
-FROM node:22-slim AS build
+FROM node:22.24.0-slim AS build
 ENV NODE_OPTIONS=--max-old-space-size=3072 \
     CI=true
 RUN npm i -g pnpm@12.9.1
@@ -32,7 +32,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --prod --prefer-offline --store-dir /pnpm/store --filter 'zooid...'
 
 # ---- daemon: `zooid start` + docker CLI for sibling agent containers ----
-FROM node:22-slim AS daemon
+FROM node:22.24.0-slim AS daemon
 ARG GIT_SHA=unknown
 # The full commit, not the short GIT_SHA: the VM management API gives it to a new agent VM, which checks it out.
 ARG ZOOID_COMMIT=
