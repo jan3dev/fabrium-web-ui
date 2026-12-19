@@ -147,6 +147,36 @@ describe("<CreateVmDialog>", () => {
     ]);
   });
 
+  it("offers the GitHub App only when the instance has one", () => {
+    const { rerender } = setup();
+    expect(screen.queryByLabelText("GitHub access")).toBeNull();
+    rerender({ githubApp: true });
+    expect(field("GitHub access")).toHaveValue("token");
+  });
+
+  it("sends github_app instead of the token when the App is chosen", async () => {
+    const { user, onSubmit } = setup({ githubApp: true });
+    await user.type(field("VM name"), "lima");
+    await user.type(field("Haven API key"), "hk-1");
+    await user.type(field("GitHub token"), "gh-1");
+    await user.selectOptions(field("GitHub access"), "app");
+    expect(screen.queryByLabelText("GitHub token")).toBeNull();
+    await user.click(create());
+
+    expect(onSubmit.mock.calls).toStrictEqual([
+      [
+        {
+          agent: FOR_VM_CREATOR.id,
+          name: "lima",
+          instance_type: "t3a.medium",
+          auto_stop_hours: 12,
+          haven_api_key: "hk-1",
+          github_app: true,
+        },
+      ],
+    ]);
+  });
+
   it("takes both secrets in password inputs without autocomplete", () => {
     setup();
     for (const label of ["Haven API key", "GitHub token"]) {

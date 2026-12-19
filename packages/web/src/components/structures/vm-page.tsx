@@ -12,6 +12,7 @@ import {
   stopVm,
 } from "../../client/fabrium-api";
 import { usePeople } from "../../hooks/use-people";
+import { useGithubApp } from "../../hooks/use-github-app";
 import { useProjects } from "../../hooks/use-projects";
 import { useVms } from "../../hooks/use-vms";
 import type { Vm, VmCredentials, VmOwnerInput } from "../../model/types";
@@ -51,6 +52,7 @@ export function VmRoute() {
   // The VM whose Update credentials dialog is open, by id.
   const [replacing, setReplacing] = useState<string | null>(null);
   const replaced = vms?.find((vm) => vm.id === replacing);
+  const githubApp = useGithubApp(replacing !== null);
   // The VM whose Move to project dialog is open, by id.
   const [moving, setMoving] = useState<string | null>(null);
   const moved = vms?.find((vm) => vm.id === moving);
@@ -132,6 +134,7 @@ export function VmRoute() {
       {replaced ? (
         <UpdateCredentialsDialog
           open
+          githubApp={githubApp}
           onOpenChange={(open) => {
             if (!open) setReplacing(null);
           }}

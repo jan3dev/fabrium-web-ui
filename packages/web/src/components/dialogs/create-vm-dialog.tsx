@@ -40,6 +40,8 @@ interface CreateVmDialogProps {
   onCreateProject: (name: string) => Promise<Project>;
   /** Creates the VM. Rejects with the reason it failed. */
   onSubmit: (req: CreateVmRequest) => Promise<void>;
+  /** The instance has a GitHub App: the dialog offers it. */
+  githubApp?: boolean;
 }
 
 export function CreateVmDialog({ open, onOpenChange, agent, ...rest }: CreateVmDialogProps) {
@@ -76,6 +78,7 @@ function CreateVmForm({
   canManageProjects,
   onCreateProject,
   onSubmit,
+  githubApp = false,
   submitting,
   setSubmitting,
   close,
@@ -93,6 +96,7 @@ function CreateVmForm({
     havenKey: "",
     githubToken: "",
   });
+  const [githubMode, setGithubMode] = useState<GithubMode>("token");
   const [failure, setFailure] = useState<{ message: string; step?: string } | null>(null);
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
   const [projectId, setProjectId] = useState(agent.project_id);
@@ -131,7 +135,7 @@ function CreateVmForm({
         ...(instanceType ? { instance_type: instanceType } : {}),
         auto_stop_hours: autoStopHours,
         haven_api_key: havenKey,
-        ...(githubToken ? { github_token: githubToken } : {}),
+        ...githubCredentials(githubApp ? githubMode : "token", githubToken),
         ...(projectId ? { project_id: projectId } : {}),
       });
       setSubmitting(false);
@@ -227,6 +231,9 @@ function CreateVmForm({
           havenKey={form.havenKey}
           githubToken={form.githubToken}
           onChange={set}
+          githubApp={githubApp}
+          githubMode={githubMode}
+          onGithubModeChange={setGithubMode}
           disabled={submitting}
         />
         {/* A gone project: the field says it. */}
@@ -244,18 +251,39 @@ function CreateVmForm({
   );
 }
 
-/** The two credentials of a VM. The browser must not offer to save or fill them. */
+/** How a VM reaches GitHub: a pasted token, the GitHub App of the instance, or not at all. */
+export type GithubMode = "token" | "app" | "none";
+
+/** The GitHub part of a credentials body. */
+export function githubCredentials(
+  mode: GithubMode,
+  token: string,
+): { github_token?: string; github_app?: true } {
+  if (mode === "app") return { github_app: true };
+  return mode === "token" && token ? { github_token: token } : {};
+}
+
+/** The credentials of a VM. The browser must not offer to save or fill them. */
 export function SecretFields({
   havenKey,
   githubToken,
   onChange,
+  githubApp,
+  githubMode,
+  onGithubModeChange,
   disabled,
 }: {
   havenKey: string;
   githubToken: string;
   onChange: (key: "havenKey" | "githubToken", value: string) => void;
+  /** The instance has a GitHub App: offer the choice of mode. */
+  githubApp: boolean;
+  githubMode: GithubMode;
+  onGithubModeChange: (mode: GithubMode) => void;
   disabled: boolean;
 }) {
+  // Without an App, the token field alone, as before: empty means no GitHub access.
+  const mode = githubApp ? githubMode : "token";
   return (
     <>
       <Field id="haven-key" label="Haven API key">
@@ -269,17 +297,41 @@ export function SecretFields({
           spellCheck={false}
         />
       </Field>
-      <Field id="github-token" label="GitHub token">
-        <Input
-          id="github-token"
-          type="password"
-          value={githubToken}
-          onChange={(e) => onChange("githubToken", e.target.value)}
-          disabled={disabled}
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </Field>
+      {githubApp ? (
+        <Field
+          id="github-mode"
+          label="GitHub access"
+          hint={
+            mode === "app"
+              ? "The VM gets short-lived tokens of the instance's GitHub App, and commits as its bot."
+              : undefined
+          }
+        >
+          <NativeSelect
+            id="github-mode"
+            value={mode}
+            onChange={(e) => onGithubModeChange(e.target.value as GithubMode)}
+            disabled={disabled}
+          >
+            <option value="token">GitHub token</option>
+            <option value="app">GitHub App of this instance</option>
+            <option value="none">No GitHub access</option>
+          </NativeSelect>
+        </Field>
+      ) : null}
+      {mode === "token" ? (
+        <Field id="github-token" label="GitHub token">
+          <Input
+            id="github-token"
+            type="password"
+            value={githubToken}
+            onChange={(e) => onChange("githubToken", e.target.value)}
+            disabled={disabled}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </Field>
+      ) : null}
     </>
   );
 }

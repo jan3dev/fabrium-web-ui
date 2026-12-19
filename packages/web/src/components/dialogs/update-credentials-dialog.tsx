@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import type { Vm, VmCredentials } from "../../model/types";
 import { Failure } from "./agent-dialog";
-import { SecretFields } from "./create-vm-dialog";
+import { type GithubMode, SecretFields, githubCredentials } from "./create-vm-dialog";
 
 interface UpdateCredentialsDialogProps {
   open: boolean;
@@ -18,6 +18,8 @@ interface UpdateCredentialsDialogProps {
   vm: Vm;
   /** Replaces the VM. Rejects with the reason it failed. */
   onSubmit: (creds: VmCredentials) => Promise<void>;
+  /** The instance has a GitHub App: the dialog offers it. */
+  githubApp?: boolean;
 }
 
 export function UpdateCredentialsDialog({
@@ -25,6 +27,7 @@ export function UpdateCredentialsDialog({
   onOpenChange,
   vm,
   onSubmit,
+  githubApp = false,
 }: UpdateCredentialsDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   return (
@@ -41,6 +44,7 @@ export function UpdateCredentialsDialog({
           key={vm.id}
           vm={vm}
           onSubmit={onSubmit}
+          githubApp={githubApp}
           submitting={submitting}
           setSubmitting={setSubmitting}
           close={() => onOpenChange(false)}
@@ -53,15 +57,18 @@ export function UpdateCredentialsDialog({
 function CredentialsForm({
   vm,
   onSubmit,
+  githubApp,
   submitting,
   setSubmitting,
   close,
 }: Pick<UpdateCredentialsDialogProps, "vm" | "onSubmit"> & {
+  githubApp: boolean;
   submitting: boolean;
   setSubmitting: (submitting: boolean) => void;
   close: () => void;
 }) {
   const [form, setForm] = useState({ havenKey: "", githubToken: "" });
+  const [githubMode, setGithubMode] = useState<GithubMode>("token");
   const [failure, setFailure] = useState<{ message: string } | null>(null);
   const havenKey = form.havenKey.trim();
   const githubToken = form.githubToken.trim();
@@ -75,7 +82,7 @@ function CredentialsForm({
     try {
       await onSubmit({
         haven_api_key: havenKey,
-        ...(githubToken ? { github_token: githubToken } : {}),
+        ...githubCredentials(githubApp ? githubMode : "token", githubToken),
       });
       setSubmitting(false);
       close();
@@ -99,6 +106,9 @@ function CredentialsForm({
           havenKey={form.havenKey}
           githubToken={form.githubToken}
           onChange={(key, value) => setForm((f) => ({ ...f, [key]: value }))}
+          githubApp={githubApp}
+          githubMode={githubMode}
+          onGithubModeChange={setGithubMode}
           disabled={submitting}
         />
         <Failure failure={failure} retry="Replace VM" />

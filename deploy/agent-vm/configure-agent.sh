@@ -9,7 +9,10 @@ ZOOID_HOME="${ZOOID_HOME:-$HOME/zooid}"
 HAVEN_PRICING_URL="https://ankara.aquabtc.com/api/v1/haven/pricing/"
 HAVEN_PROVIDER_NPM="github:jan3dev/haven-proxy#semver:0.x"
 TEST_TIMEOUT_SEC=300 # the first turn installs the provider package
-VARS="HAVEN_API_KEY HAVEN_MODEL GH_TOKEN GIT_USER_NAME GIT_USER_EMAIL"
+VARS="HAVEN_API_KEY HAVEN_MODEL GH_TOKEN FABRIUM_GITHUB_APP GIT_USER_NAME GIT_USER_EMAIL"
+# Marks the gh wrapper of the GitHub App mode, so a later run in token mode removes only ours.
+GH_WRAPPER=/usr/local/bin/gh
+GH_WRAPPER_MARK="fabrium: gh with a GitHub App token"
 
 usage() {
   cat <<USAGE
@@ -26,7 +29,10 @@ that file.
   HAVEN_API_KEY    required; the Haven API key (hvn1_...)
   HAVEN_MODEL      required; a Haven model with tool calling, for example glm-5-3
   GH_TOKEN         optional; a GitHub token for git and gh
-  GIT_USER_NAME    optional; git author name  (default: from the GH_TOKEN account)
+  FABRIUM_GITHUB_APP
+                   optional; 1 to push with the GitHub App of the central box instead
+                   of GH_TOKEN: git and gh get short-lived tokens from it
+  GIT_USER_NAME    optional; git author name  (default: from the GH_TOKEN account, or the App's bot)
   GIT_USER_EMAIL   optional; git author email (default: that account's noreply address)
 
 Then it writes opencode.json in the agent's working directory, runs one opencode
@@ -119,7 +125,20 @@ fi
 # The environment wins; secrets.env fills the gaps.
 HAVEN_API_KEY="${HAVEN_API_KEY:-$(file_value "$SECRETS_FILE" HAVEN_API_KEY)}"
 HAVEN_MODEL="${HAVEN_MODEL:-$(file_value "$SECRETS_FILE" HAVEN_MODEL)}"
-GH_TOKEN="${GH_TOKEN:-$(file_value "$SECRETS_FILE" GH_TOKEN)}"
+# The GitHub mode: GH_TOKEN or FABRIUM_GITHUB_APP=1. One set in the environment replaces the other of secrets.env.
+case "${FABRIUM_GITHUB_APP:-}" in "" | 0 | 1) ;; *) die "FABRIUM_GITHUB_APP must be 1, 0 or unset" ;; esac
+if [ "${FABRIUM_GITHUB_APP:-}" = 1 ]; then
+  [ -z "${GH_TOKEN:-}" ] || die "GH_TOKEN and FABRIUM_GITHUB_APP=1 are both set: keep one"
+elif [ -n "${GH_TOKEN:-}" ] || [ "${FABRIUM_GITHUB_APP:-}" = 0 ]; then
+  FABRIUM_GITHUB_APP=""
+  GH_TOKEN="${GH_TOKEN:-$(file_value "$SECRETS_FILE" GH_TOKEN)}"
+else
+  GH_TOKEN="$(file_value "$SECRETS_FILE" GH_TOKEN)"
+  FABRIUM_GITHUB_APP="$(file_value "$SECRETS_FILE" FABRIUM_GITHUB_APP)"
+  [ "$FABRIUM_GITHUB_APP" = 1 ] || FABRIUM_GITHUB_APP=""
+  [ -z "$FABRIUM_GITHUB_APP" ] || [ -z "$GH_TOKEN" ] ||
+    die "$SECRETS_FILE has GH_TOKEN and FABRIUM_GITHUB_APP=1: export the one to keep, or FABRIUM_GITHUB_APP=0"
+fi
 GIT_USER_NAME="${GIT_USER_NAME:-$(file_value "$SECRETS_FILE" GIT_USER_NAME)}"
 GIT_USER_EMAIL="${GIT_USER_EMAIL:-$(file_value "$SECRETS_FILE" GIT_USER_EMAIL)}"
 for key in $VARS; do
@@ -174,6 +193,17 @@ for key in $VARS; do
     log "stored $key in $SECRETS_FILE"
   fi
 done
+# One GitHub mode in the file: the service must not get a GH_TOKEN that the wrapper would prefer.
+drop_key() {
+  [ -n "$(file_value "$SECRETS_FILE" "$1")" ] || return 0
+  local tmp
+  tmp="$(mktemp "$SECRETS_FILE.XXXXXX")"
+  TMP_FILES+=("$tmp")
+  { grep -Ev "^[[:space:]]*$1[[:space:]]*=" "$SECRETS_FILE" || [ $? -eq 1 ]; } >"$tmp"
+  mv -f "$tmp" "$SECRETS_FILE"
+  log "removed $1 from $SECRETS_FILE"
+}
+if [ -n "$FABRIUM_GITHUB_APP" ]; then drop_key GH_TOKEN; else drop_key FABRIUM_GITHUB_APP; fi
 
 # --- Global opencode config -----------------------------------------------------
 # opencode merges it with the workdir config: a model or a haven provider there changes what the agent runs.
@@ -249,7 +279,35 @@ fi
 log "opencode answered on Haven with $MODEL and used a tool"
 
 # --- GitHub ----------------------------------------------------------------------
-if [ -z "$GH_TOKEN" ]; then
+# set_git_helper COMMAND: the only credential helper of git for https://github.com.
+set_git_helper() {
+  git config --global --unset-all credential.https://github.com.helper || [ $? -eq 5 ]
+  git config --global --add credential.https://github.com.helper ''
+  git config --global --add credential.https://github.com.helper "$1"
+}
+if [ -z "$FABRIUM_GITHUB_APP" ] && [ -f "$GH_WRAPPER" ] && grep -qF "$GH_WRAPPER_MARK" "$GH_WRAPPER"; then
+  sudo rm -f "$GH_WRAPPER"
+  log "removed the gh wrapper of the GitHub App mode"
+fi
+if [ -n "$FABRIUM_GITHUB_APP" ]; then
+  command -v gh >/dev/null 2>&1 || die "gh is missing: install the GitHub CLI"
+  [ -x /usr/bin/gh ] || die "the GitHub App mode runs /usr/bin/gh, and gh is at $(command -v gh): install gh from GitHub's apt repository"
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  for f in fabrium-github-token gh-github-app; do
+    [ -f "$SCRIPT_DIR/$f" ] || die "$SCRIPT_DIR/$f not found: run this script from the fabrium-web-ui checkout for FABRIUM_GITHUB_APP=1"
+  done
+  sudo install -m 0755 "$SCRIPT_DIR/fabrium-github-token" /usr/local/bin/fabrium-github-token
+  sudo install -m 0755 "$SCRIPT_DIR/gh-github-app" "$GH_WRAPPER"
+  GH_APP="$(ZOOID_HOME="$ZOOID_HOME" /usr/local/bin/fabrium-github-token --json)" ||
+    die "the central box gives this VM no GitHub App token (see the line above)"
+  [ -n "$GIT_USER_NAME" ] || GIT_USER_NAME="$(jq -r '.git_user_name // empty' <<<"$GH_APP")"
+  [ -n "$GIT_USER_EMAIL" ] || GIT_USER_EMAIL="$(jq -r '.git_user_email // empty' <<<"$GH_APP")"
+  [ -n "$GIT_USER_NAME" ] && [ -n "$GIT_USER_EMAIL" ] || die "the central box sent no git author for the App"
+  git config --global user.name "$GIT_USER_NAME"
+  git config --global user.email "$GIT_USER_EMAIL"
+  set_git_helper '!/usr/local/bin/fabrium-github-token git-credential'
+  log "git commits as $GIT_USER_NAME <$GIT_USER_EMAIL> and pushes with GitHub App tokens from the central box"
+elif [ -z "$GH_TOKEN" ]; then
   log "No GH_TOKEN: git has no GitHub access (the agent cannot push or open pull requests)"
 else
   command -v gh >/dev/null 2>&1 || die "gh is missing: install the GitHub CLI"

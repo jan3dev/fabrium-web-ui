@@ -10,6 +10,7 @@ import {
   updateAgent,
 } from "../../client/fabrium-api";
 import { useAgents } from "../../hooks/use-agents";
+import { useGithubApp } from "../../hooks/use-github-app";
 import { useInstanceTypes } from "../../hooks/use-instance-types";
 import { useModels } from "../../hooks/use-models";
 import { useProjects } from "../../hooks/use-projects";
@@ -36,6 +37,7 @@ export function AgentsRoute() {
   const editing = open?.kind === "new" || (open?.kind === "edit" && !!target);
   const { models, error: modelsError } = useModels(editing);
   const { types, error: typesError } = useInstanceTypes(open?.kind === "create-vm" && !!target);
+  const githubApp = useGithubApp(open?.kind === "create-vm" && !!target);
 
   // An agent that left the list takes its dialog with it.
   useEffect(() => {
@@ -145,6 +147,7 @@ export function AgentsRoute() {
             canManageProjects={projects.list?.can.manage ?? false}
             onCreateProject={createProjectFor}
             onSubmit={createVmFor}
+            githubApp={githubApp}
           />
           <DeleteAgentDialog
             open={open?.kind === "delete"}

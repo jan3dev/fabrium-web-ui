@@ -285,6 +285,33 @@ describe("<VmRoute>", () => {
     expect(await screen.findByText("shutting-down")).toBeInTheDocument();
   });
 
+  it("offers the GitHub App in Update credentials when /access has one", async () => {
+    serve([lima]);
+    let sent: unknown;
+    mswServer.use(
+      http.get(`${API}/access`, () =>
+        HttpResponse.json({ user_id: "@alice:example.org", role: "admin", github_app: true }),
+      ),
+      http.post(`${API}/vms/:id/recreate`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json(makeVm({ id: "i-0123456789abcdef8", state: "pending" }), {
+          status: 201,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    await chooseAction(user, "lima", "Update credentials");
+    const dialog = await screen.findByRole("dialog", { name: "Update the credentials of lima" });
+    const mode = await within(dialog).findByLabelText("GitHub access");
+    await user.type(within(dialog).getByLabelText("Haven API key"), "hk-2");
+    await user.selectOptions(mode, "app");
+    await user.click(within(dialog).getByRole("button", { name: "Replace VM" }));
+
+    await waitFor(() => expect(sent).toStrictEqual({ haven_api_key: "hk-2", github_app: true }));
+  });
+
   describe("Start dialog", () => {
     const startDialog = () => screen.findByRole("dialog", { name: "Start kilo?" });
     const hoursIn = (dialog: HTMLElement) =>

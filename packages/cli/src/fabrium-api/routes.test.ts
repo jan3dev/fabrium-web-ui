@@ -30,7 +30,7 @@ describe('access', () => {
   it('returns the user and the role', async () => {
     const res = await api.request('GET', '/access')
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ user_id: '@ann:example.org', role: 'admin' })
+    expect(await res.json()).toEqual({ user_id: '@ann:example.org', role: 'admin', github_app: false })
   })
 
   it('answers 401 and 403 without calling the control plane', async () => {
@@ -46,7 +46,7 @@ describe('access', () => {
     api.fake.joinSpace('@ana:example.org', 40)
     const res = await api.request('GET', '/access', { token: api.fake.openIdToken('@ana:example.org') })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ user_id: '@ana:example.org', role: 'agents-manager' })
+    expect(await res.json()).toEqual({ user_id: '@ana:example.org', role: 'agents-manager', github_app: false })
   })
 
   it('an agents-manager gets 403 on every VM route', async () => {

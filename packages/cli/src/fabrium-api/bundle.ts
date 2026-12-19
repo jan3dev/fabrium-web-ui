@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { access, chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { readTokens } from '../bootstrap/tokens.js'
@@ -141,6 +141,35 @@ export async function listBundleNames(root: string): Promise<string[]> {
 
 export async function removeBundle(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true })
+}
+
+/** Marks a VM that pushes with the GitHub App: only such a VM gets App tokens. */
+export const GITHUB_APP_MARKER = '.github-app'
+
+/** Create or remove the GitHub App marker of a bundle. */
+export async function setGithubApp(dir: string, on: boolean): Promise<void> {
+  const path = join(dir, GITHUB_APP_MARKER)
+  if (on) await writeFile(path, 'This VM pushes with the GitHub App of the zooid daemon.\n', { mode: 0o600 })
+  else await rm(path, { force: true })
+}
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest()
+
+/**
+ * The VM name whose bundle holds this VM token, and whether it uses the GitHub App; null for any other token.
+ * Every bundle is compared, in constant time, so the answer time does not tell how much of a token matched.
+ */
+export async function findVmByToken(root: string, token: string): Promise<{ vm: string; githubApp: boolean } | null> {
+  const wanted = sha256(token)
+  let found: string | null = null
+  for (const name of await listBundleNames(root)) {
+    const env = await readBundleEnv(join(root, name))
+    const asToken = env === null ? undefined : envVar(env, 'MATRIX_AS_TOKEN')
+    if (asToken !== undefined && timingSafeEqual(sha256(asToken), wanted)) found = name
+  }
+  if (found === null) return null
+  const githubApp = await access(join(root, found, GITHUB_APP_MARKER)).then(() => true, () => false)
+  return { vm: found, githubApp }
 }
 
 /** The last `KEY=value` line wins, as in the scripts (`tail -n 1`). */

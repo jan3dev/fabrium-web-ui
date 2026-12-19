@@ -7,6 +7,8 @@ import { agentRoutes, needsProjectVm, type AgentContext } from './agents.js'
 import { isAdmin, managesVms, requireRole, type Caller } from './auth.js'
 import type { FabriumApiConfig } from './config.js'
 import { createControlPlane, relay } from './control-plane.js'
+import { createGithubApp } from './github-app.js'
+import { vmGithubTokenRoutes } from './vm-github-token.js'
 import { createVm, parseAutoStopHours, parseCreateRequest, parseCredentials, recreateVm } from './create.js'
 import { ApiError, apiErrorHandler } from './errors.js'
 import { createLaunches } from './launches.js'
@@ -37,6 +39,8 @@ export interface FabriumApiDeps extends FabriumApiConfig {
   /** This daemon has `previews:` in zooid.yaml: new VMs get `previews: true`. */
   previews: boolean
   // Test seams.
+  /** The `fetch` of the GitHub API calls; default `conn.fetch`. */
+  githubFetch?: typeof fetch
   now?: () => number
   controlPlaneTimeoutMs?: number
   matrixTimeoutMs?: number
@@ -63,6 +67,7 @@ export function fabriumApi(deps: FabriumApiDeps): {
   // The central appservice client, `@zooid`.
   const client = new MatrixClient({ homeserver: conn.homeserver, asToken: deps.asToken, fetch: matrixFetch })
   const workstationsDir = join(deps.zooidHome, 'workstations')
+  const githubAppConfigured = deps.githubApp !== undefined
   const admission = createAdmission({
     conn,
     client,
@@ -173,7 +178,8 @@ export function fabriumApi(deps: FabriumApiDeps): {
 
   app.get('/access', (c) => {
     const { userId, role } = c.get('caller')
-    return c.json({ user_id: userId, role })
+    // The VM dialogs offer "GitHub App" only when it is there.
+    return c.json({ user_id: userId, role, github_app: deps.githubApp !== undefined })
   })
 
   app.get('/vms', async (c) => {
@@ -202,7 +208,7 @@ export function fabriumApi(deps: FabriumApiDeps): {
   app.post('/vms', async (c) => {
     const commit = zooidCommit()
     const req = parseCreateRequest(await jsonBody(c))
-    return createVm({ ...agents, commit, workstationsDir }, c.get('caller'), req)
+    return createVm({ ...agents, commit, workstationsDir, githubAppConfigured }, c.get('caller'), req)
   })
 
   app.post('/vms/:id/recreate', async (c) => {
@@ -219,7 +225,12 @@ export function fabriumApi(deps: FabriumApiDeps): {
       // The new VM keeps the project of this one: a personal VM may not hold a project agent.
       const records = await fetchRecords(controlPlane)
       if (breaksProjectVmRule(hasProjectAgent(records, vm.name), vm)) throw needsProjectVm()
-      return recreateVm({ ...agents, commit, workstationsDir }, vm, creds, await decorator(caller))
+      return recreateVm(
+        { ...agents, commit, workstationsDir, githubAppConfigured },
+        vm,
+        creds,
+        await decorator(caller),
+      )
     })
   })
 
@@ -298,6 +309,16 @@ async function bodyObject(text: Promise<string>): Promise<Record<string, unknown
 /** Mount the browser API of the VM management under `/_fabrium/v1`. Call it before `serve()`. */
 export function mountFabriumApi(app: Hono, deps: FabriumApiDeps): { rebuildRosters(): Promise<void> } {
   const api = fabriumApi(deps)
+  // Before the browser API: a VM has no OpenID token and no role, so the role check must not see it.
+  app.route(
+    '/_fabrium/v1/vm',
+    vmGithubTokenRoutes({
+      workstationsDir: join(deps.zooidHome, 'workstations'),
+      githubApp: deps.githubApp
+        ? createGithubApp({ ...deps.githubApp, fetch: deps.githubFetch ?? deps.conn.fetch, now: deps.now })
+        : undefined,
+    }),
+  )
   app.route('/_fabrium/v1', api.app)
   return { rebuildRosters: api.rebuildRosters }
 }
