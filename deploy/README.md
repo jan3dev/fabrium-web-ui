@@ -343,7 +343,8 @@ The script:
    opencode merges that file with the agent's config.
 3. Writes `opencode.json` in the agent's working directory. It sets `model` and `provider.haven`, and puts
    `"*": "allow"` first in `permission`: the VM is the sandbox, so the agent asks for no approval. The other
-   keys stay, and a `permission` key of the file still wins over `"*"`.
+   keys stay, and a `permission` key of the file still wins over `"*"`. A `permission` string becomes the
+   `"*"` rule.
 4. Runs one opencode turn with the binary, the environment files and the working directory of the service
    (`systemd-run --user`). The model must read a file with a tool, so the turn checks the key, the model and
    tool calling. The first turn installs the provider package and can take a few minutes. The script stores

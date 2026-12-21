@@ -176,7 +176,7 @@ apply_list() {
           options: {apiKey: "{env:HAVEN_API_KEY}"},
           models: {($model): {name: ($model + " (Haven)"), tool_call: true, limit: {context: 64000, output: 16384}}}
         }
-      | .permission = ({"*": "allow"} + (.permission // {}))
+      | .permission = ({"*": "allow"} + (.permission // {} | if type == "string" then {"*": .} else . end))
       | .permission.webfetch //= "allow"' "$base" >"$work/new" || die "cannot build opencode.json of $name"
     put "$dir/opencode.json"
   done

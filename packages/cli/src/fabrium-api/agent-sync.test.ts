@@ -184,6 +184,23 @@ describe('fabrium-agent-sync', () => {
     expect(Object.keys(config.permission)).toEqual(['*', 'bash', 'webfetch'])
   })
 
+  it('keeps a permission string of opencode.json as its "*" rule', async () => {
+    mkdirSync(workforce('agents/reviewer'), { recursive: true })
+    writeFileSync(workforce('agents/reviewer/opencode.json'), '{"permission":"ask"}\n')
+    expect((await sync()).code).toBe(0)
+    expect(JSON.parse(read('agents/reviewer/opencode.json')).permission).toEqual({ '*': 'ask', webfetch: 'allow' })
+  })
+
+  // Each script is installed alone, so each carries the program: they must not drift apart.
+  it('configure-agent.sh builds opencode.json with the same program', () => {
+    const program = (file: string) =>
+      /\.\["\$schema"\][\s\S]*?\.permission\.webfetch \/\/= "allow"/
+        .exec(readFileSync(resolve(__dirname, '../../../../deploy/agent-vm', file), 'utf8'))?.[0]
+        .replace(/\s+/g, ' ')
+    expect(program('fabrium-agent-sync')).toBeDefined()
+    expect(program('configure-agent.sh')).toBe(program('fabrium-agent-sync'))
+  })
+
   it('an agent that is gone loses its directory', async () => {
     await sync()
     // A directory outside the name rule is not ours.
