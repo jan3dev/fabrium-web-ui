@@ -908,3 +908,23 @@ and tag; restore the backup only if the runbook's Undo section says so.
 The compose project is always named `fabrium-software-factory`. With another `FACTORY_DIR`, add
 `-p fabrium-software-factory` to the runbook's `docker compose` commands, or they address another project and
 volume.
+
+### Factory page
+
+The Factory page of the web UI (`/factory`, in the rail for workspace admins and owners) shows the factory's runs,
+the queue, and the totals for a time range, overall and per repository. The daemon reads them from the factory's
+`GET /v1/factory/runs` with the factory's `FACTORY_API_TOKEN` and passes them on at `GET /_fabrium/v1/factory/runs`,
+so the token never reaches the browser. Other roles get `403`. The metric definitions are in the factory's
+[listener.md, "Run metrics"](https://github.com/jan3dev/fabrium-software-factory/blob/main/docs/tech/agent-factory/listener.md#run-metrics),
+and `FACTORY_MODEL_PRICES` in the factory sets the prices of the cost.
+
+The page needs the VM management API (see above) and both variables below. Without them, the route answers `404`
+and the page says No access.
+
+| Variable | Set in | Use |
+|---|---|---|
+| `FABRIUM_FACTORY_URL` | `.env` | Base URL of the factory as the daemon reaches it: `http://software-factory:8080` on this box, where both are on `fabrium_default`. Plain `http` is fine here. |
+| `FABRIUM_FACTORY_TOKEN_FILE` | `.env` | Absolute path of a file that holds the factory's `FACTORY_API_TOKEN` and nothing else (mode 600), for example `/home/ubuntu/zooid/factory-api-token`. The same rules as `FABRIUM_CONTROL_PLANE_KEY_FILE`: under `ZOOID_HOME` it needs no mount, printable ASCII only, read once at start. |
+
+When the factory is down, the page shows `factory unreachable`. When it refuses the token or has no
+`FACTORY_API_TOKEN`, the page says so: check that both sides hold the same token.

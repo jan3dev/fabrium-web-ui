@@ -111,6 +111,7 @@ export function LoggedInView({
   const canManageVms = role === "vm-creator" || role === "admin" || role === "owner";
   const vmPageOpen = useMatch("/vm") !== null;
   const agentsPageOpen = useMatch("/agents") !== null;
+  const factoryPageOpen = useMatch("/factory") !== null;
   useClearRoomNotifications(roomId);
   const [searchParams, setSearchParams] = useSearchParams();
   // One right pane at a time: an open thread wins over `?pane=`.
@@ -216,8 +217,8 @@ export function LoggedInView({
       scope={activeScope}
       onSelect={(next) => {
         setScope(next);
-        // Home and the workspaces are other destinations than the VM and Agents pages.
-        if (vmPageOpen || agentsPageOpen) navigate("/");
+        // Home and the workspaces are other destinations than the VM, Agents, and Factory pages.
+        if (vmPageOpen || agentsPageOpen || factoryPageOpen) navigate("/");
       }}
       vm={
         canManageVms
@@ -227,6 +228,11 @@ export function LoggedInView({
       agents={
         role !== null
           ? { active: agentsPageOpen, onSelect: () => navigate("/agents") }
+          : undefined
+      }
+      factory={
+        role === "admin" || role === "owner"
+          ? { active: factoryPageOpen, onSelect: () => navigate("/factory") }
           : undefined
       }
     />

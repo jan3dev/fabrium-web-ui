@@ -256,6 +256,55 @@ export interface FabriumAccess {
   role: FabriumRole;
 }
 
+/**
+ * One software factory run, as `GET /factory/runs` returns it. Times are Unix seconds.
+ * The metric definitions are in the factory's docs/tech/agent-factory/listener.md, "Run metrics".
+ */
+export interface FactoryRun {
+  repo: string;
+  issue: number;
+  /** ready, queued, implementing, question, review, done, blocked, … */
+  state: string;
+  branch: string | null;
+  pr: number | null;
+  ci_attempts: number;
+  review_attempts: number;
+  task_thread: string | null;
+  review_thread: string | null;
+  budget_ends_at: number | null;
+  created_at: number;
+  updated_at: number;
+  /** Set when the run reached done or blocked. */
+  finished_at: number | null;
+  duration_s: number | null;
+  usage_reports: number;
+  input_tokens: number;
+  output_tokens: number;
+  /** `null` when a model of the run has no price: see `unpriced_models`. */
+  cost_usd: number | null;
+  unpriced_models: string[];
+}
+
+/** Totals over the finished runs (done and blocked) of a list. */
+export interface FactorySummary {
+  finished: number;
+  merged: number;
+  blocked: number;
+  runs_without_usage: number;
+  merge_rate: number | null;
+  cost_usd: number | null;
+  cost_per_merged_pr_usd: number | null;
+  avg_time_to_merge_s: number | null;
+  avg_ci_attempts: number | null;
+  avg_review_attempts: number | null;
+}
+
+export interface FactoryRuns {
+  runs: FactoryRun[];
+  queue: { repo: string; issue: number; queued_at: number }[];
+  summary: { total: FactorySummary; repos: Record<string, FactorySummary> };
+}
+
 /** What the caller may do with an agent. The daemon computes it; the web holds no rule. */
 export interface AgentCan {
   edit: boolean;

@@ -1,0 +1,274 @@
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { formatAbsoluteTime, formatDuration } from "@/lib/time";
+import type { FactoryRun, FactoryRuns, FactorySummary } from "../../model/types";
+import { FirstLoad, Notice } from "./vm-view";
+
+const STATE_LABEL: Record<string, string> = { done: "Merged", blocked: "Blocked" };
+const STATE_TONE: Record<string, "success" | "danger"> = { done: "success", blocked: "danger" };
+
+const RUN_HEADERS = ["Issue", "PR", "State", "Duration", "Attempts", "Tokens", "Cost"];
+
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+
+const stateLabel = (state: string) =>
+  STATE_LABEL[state] ?? state.charAt(0).toUpperCase() + state.slice(1);
+
+export type FactoryRange = "7d" | "30d" | "90d" | "all";
+
+/** The days of each range; `null` is all time. */
+export const RANGE_DAYS: Record<FactoryRange, number | null> = { "7d": 7, "30d": 30, "90d": 90, all: null };
+
+const RANGE_OPTIONS = [
+  { value: "7d", label: "7 days" },
+  { value: "30d", label: "30 days" },
+  { value: "90d", label: "90 days" },
+  { value: "all", label: "All time" },
+] as const satisfies readonly { value: FactoryRange; label: string }[];
+
+interface FactoryViewProps {
+  /** `null` until the first answer. */
+  data: FactoryRuns | null;
+  error: string | null;
+  /** The user is not an admin or an owner, or the factory is not configured. */
+  noAccess: boolean;
+  range: FactoryRange;
+  onRangeChange: (range: FactoryRange) => void;
+  onRetry: () => void;
+}
+
+export function FactoryView({ data, error, noAccess, range, onRangeChange, onRetry }: FactoryViewProps) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-6 py-4">
+        <div>
+          <h1 className="font-heading text-subtitle font-medium">Factory</h1>
+          <p className="text-caption1 text-text-secondary">
+            A range keeps the runs that finished in it. All time also lists the open runs.
+            Definitions: docs/tech/agent-factory/listener.md, "Run metrics", in the software factory.
+          </p>
+        </div>
+        {noAccess ? null : (
+          <SegmentedControl
+            legend="Time range"
+            options={RANGE_OPTIONS}
+            value={range}
+            onValueChange={onRangeChange}
+            size="wide"
+            testId="factory-range"
+            optionTestIdPrefix="factory-range"
+          />
+        )}
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        {noAccess ? (
+          <Notice title="No access">Only workspace admins and owners can see the factory.</Notice>
+        ) : data === null ? (
+          <FirstLoad what="factory runs" error={error} onRetry={onRetry} />
+        ) : (
+          <>
+            {error ? (
+              <Alert tone="danger" className="mb-4">
+                <p>Could not refresh the runs. {error}</p>
+              </Alert>
+            ) : null}
+            <div className="flex flex-col gap-6">
+              {data.summary.total.runs_without_usage > 0 ? (
+                <Alert tone="warning">
+                  <p>
+                    {data.summary.total.runs_without_usage} finished runs have no usage report: their
+                    tokens and cost count as zero.
+                  </p>
+                </Alert>
+              ) : null}
+              <Totals summary={data.summary.total} />
+              {data.queue.length > 0 ? <Queue queue={data.queue} /> : null}
+              {Object.keys(data.summary.repos).length > 0 ? (
+                <RepoTable repos={data.summary.repos} />
+              ) : null}
+              {data.runs.length === 0 ? (
+                <Notice title="No runs">No factory run finished in this range.</Notice>
+              ) : (
+                <RunTable runs={data.runs} />
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const DASH = "—";
+const money = (v: number | null) => (v === null ? DASH : usd.format(v));
+const percent = (v: number | null) => (v === null ? DASH : `${Math.round(v * 100)}%`);
+const seconds = (v: number | null) => (v === null ? DASH : formatDuration(v * 1000));
+const average = (v: number | null) => (v === null ? DASH : decimal.format(v));
+
+function Totals({ summary }: { summary: FactorySummary }) {
+  const stats: [string, string][] = [
+    ["Merged", `${summary.merged} of ${summary.finished} finished`],
+    ["Merge rate", percent(summary.merge_rate)],
+    ["Cost", money(summary.cost_usd)],
+    ["Cost per merged PR", money(summary.cost_per_merged_pr_usd)],
+    ["Time to merge", seconds(summary.avg_time_to_merge_s)],
+    ["CI attempts per merged PR", average(summary.avg_ci_attempts)],
+    ["Review attempts per merged PR", average(summary.avg_review_attempts)],
+  ];
+  return (
+    <section aria-labelledby="factory-totals">
+      <h2 id="factory-totals" className="font-heading text-body1 font-medium">
+        Totals
+      </h2>
+      <p className="mb-2 text-caption1 text-text-secondary">
+        Only finished runs count. The cost of blocked runs is spread over the merged PRs.
+      </p>
+      <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {stats.map(([label, value]) => (
+          <div key={label} className="rounded-card border border-surface-border-primary px-4 py-3">
+            <dt className="text-caption1 text-text-secondary">{label}</dt>
+            <dd className="text-body1 font-medium text-text-primary">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function Queue({ queue }: { queue: FactoryRuns["queue"] }) {
+  return (
+    <section aria-labelledby="factory-queue">
+      <h2 id="factory-queue" className="mb-2 font-heading text-body1 font-medium">
+        Queue
+      </h2>
+      <ul className="flex flex-col gap-1 text-body2">
+        {queue.map((q) => (
+          <li key={`${q.repo}#${q.issue}`}>
+            <a href={issueUrl(q.repo, q.issue)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+              {q.repo}#{q.issue}
+            </a>
+            <span className="text-text-secondary"> · waiting since {formatAbsoluteTime(q.queued_at * 1000)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const REPO_HEADERS = ["Repository", "Merged", "Merge rate", "Cost", "Cost per merged PR", "Time to merge", "Attempts per merged PR"];
+
+function RepoTable({ repos }: { repos: Record<string, FactorySummary> }) {
+  return (
+    <div className="overflow-x-auto rounded-card border border-surface-border-primary">
+      <table aria-label="By repository" className="w-full min-w-[56rem] border-collapse text-left">
+        <thead className="bg-surface-secondary">
+          <tr>
+            {REPO_HEADERS.map((header) => (
+              <th key={header} scope="col" className="px-4 py-2 text-caption1 font-medium text-text-secondary">
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Object.entries(repos).map(([repo, s]) => (
+            <tr key={repo} className="border-t border-surface-border-primary">
+              <th scope="row" className={`${cell} font-medium`}>
+                {repo}
+              </th>
+              <td className={cell}>
+                {s.merged} of {s.finished}
+              </td>
+              <td className={cell}>{percent(s.merge_rate)}</td>
+              <td className={cell}>{money(s.cost_usd)}</td>
+              <td className={cell}>{money(s.cost_per_merged_pr_usd)}</td>
+              <td className={cell}>{seconds(s.avg_time_to_merge_s)}</td>
+              <td className={cell}>
+                {s.avg_ci_attempts === null
+                  ? DASH
+                  : `${average(s.avg_ci_attempts)} CI · ${average(s.avg_review_attempts)} review`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function RunTable({ runs }: { runs: FactoryRun[] }) {
+  return (
+    <div className="overflow-x-auto rounded-card border border-surface-border-primary">
+      <table aria-label="Runs" className="w-full min-w-[56rem] border-collapse text-left">
+        <thead className="bg-surface-secondary">
+          <tr>
+            {RUN_HEADERS.map((header) => (
+              <th
+                key={header}
+                scope="col"
+                className="px-4 py-2 text-caption1 font-medium text-text-secondary"
+              >
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((run) => (
+            <RunRow key={`${run.repo}#${run.issue}`} run={run} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const cell = "px-4 py-2 text-body2 text-text-primary";
+
+const issueUrl = (repo: string, issue: number) => `https://github.com/${repo}/issues/${issue}`;
+
+function RunRow({ run }: { run: FactoryRun }) {
+  const repoUrl = `https://github.com/${run.repo}`;
+  return (
+    <tr className="border-t border-surface-border-primary">
+      <th scope="row" className={`${cell} font-medium`}>
+        <a href={issueUrl(run.repo, run.issue)} target="_blank" rel="noreferrer" className="hover:underline">
+          {run.repo}#{run.issue}
+        </a>
+      </th>
+      <td className={cell}>
+        {run.pr === null ? (
+          <span className="text-text-tertiary">—</span>
+        ) : (
+          <a href={`${repoUrl}/pull/${run.pr}`} target="_blank" rel="noreferrer" className="hover:underline">
+            #{run.pr}
+          </a>
+        )}
+      </td>
+      <td className={cell}>
+        <Badge tone={STATE_TONE[run.state] ?? "neutral"}>{stateLabel(run.state)}</Badge>
+      </td>
+      <td className={cell}>{run.duration_s === null ? "—" : formatDuration(run.duration_s * 1000)}</td>
+      <td className={cell}>
+        {run.ci_attempts} CI · {run.review_attempts} review
+      </td>
+      <td className={cell}>
+        {run.usage_reports === 0 ? (
+          <span className="text-text-secondary">No usage report</span>
+        ) : (
+          `${compact.format(run.input_tokens)} in · ${compact.format(run.output_tokens)} out`
+        )}
+      </td>
+      <td className={cell}>
+        {run.cost_usd === null ? (
+          <span className="text-text-secondary">Unknown: no price for {run.unpriced_models.join(", ")}</span>
+        ) : (
+          usd.format(run.cost_usd)
+        )}
+      </td>
+    </tr>
+  );
+}

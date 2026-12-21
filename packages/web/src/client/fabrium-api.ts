@@ -7,6 +7,7 @@ import type {
   AgentList,
   CreateVmRequest,
   FabriumAccess,
+  FactoryRuns,
   ModelList,
   PreviewDetail,
   PreviewInfo,
@@ -136,6 +137,9 @@ export const rebootVm = (id: string) => call<Vm>("POST", vmPath(id, "/reboot"));
 export const deleteVm = (id: string) => call<void>("DELETE", vmPath(id));
 export const setVmOwner = (id: string, input: VmOwnerInput) =>
   call<Vm>("PUT", vmPath(id, "/owner"), input);
+/** The software factory's runs and totals; `since` (Unix seconds) keeps the runs finished from then on. */
+export const getFactoryRuns = (since?: number) =>
+  call<FactoryRuns>("GET", since === undefined ? "/factory/runs" : `/factory/runs?since=${since}`);
 export const listProjects = () => call<ProjectList>("GET", "/projects");
 export const createProject = (name: string) => call<Project>("POST", "/projects", { name });
 export const renameProject = (id: string, name: string) =>

@@ -9,6 +9,7 @@ import type { FabriumApiConfig } from './config.js'
 import { createControlPlane, relay } from './control-plane.js'
 import { createVm, parseAutoStopHours, parseCreateRequest, parseCredentials, recreateVm } from './create.js'
 import { ApiError, apiErrorHandler } from './errors.js'
+import { factoryRoutes } from './factory.js'
 import { createLaunches } from './launches.js'
 import type { MatrixConn } from './matrix.js'
 import { createModels } from './models.js'
@@ -39,6 +40,7 @@ export interface FabriumApiDeps extends FabriumApiConfig {
   // Test seams.
   now?: () => number
   controlPlaneTimeoutMs?: number
+  factoryTimeoutMs?: number
   matrixTimeoutMs?: number
   whoamiTimeoutMs?: number
   pollIntervalMs?: number
@@ -155,6 +157,7 @@ export function fabriumApi(deps: FabriumApiDeps): {
   }
   agentRoutes(app, agents)
   projectRoutes(app, agents)
+  factoryRoutes(app, { factory: deps.factory, fetch: deps.conn.fetch, timeoutMs: deps.factoryTimeoutMs })
 
   /** The commit that a new VM checks out. Without a full one, no VM can be made. */
   function zooidCommit(): string {

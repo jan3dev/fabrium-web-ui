@@ -67,6 +67,9 @@ services:
       - FABRIUM_CONTROL_PLANE_KEY_FILE
       - FABRIUM_HAVEN_MODEL
       - FABRIUM_VM_ROOMS
+      # The Factory page (see "Factory page" in deploy/README.md). Off without both.
+      - FABRIUM_FACTORY_URL
+      - FABRIUM_FACTORY_TOKEN_FILE
       - HOMESERVER_URL
       - ZOOID_HOME
       - ZOOID_NO_PREPULL

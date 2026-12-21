@@ -1,0 +1,51 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getFactoryRuns, isNoAccess } from "../../client/fabrium-api";
+import type { FactoryRuns } from "../../model/types";
+import { type FactoryRange, FactoryView, RANGE_DAYS } from "./factory-view";
+
+const DAY_S = 86_400;
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** `since` of a range, in Unix seconds; `undefined` for all time. */
+function sinceOf(range: FactoryRange): number | undefined {
+  const days = RANGE_DAYS[range];
+  return days === null ? undefined : Math.floor(Date.now() / 1000) - days * DAY_S;
+}
+
+/** The /factory route: the software factory's runs and metrics, for admins and owners. */
+export function FactoryRoute() {
+  const [range, setRange] = useState<FactoryRange>("30d");
+  const [data, setData] = useState<FactoryRuns | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const seqRef = useRef(0);
+
+  // A range changed mid-request: only the newest request may update the state.
+  const load = useCallback(async (r: FactoryRange) => {
+    const seq = ++seqRef.current;
+    try {
+      const next = await getFactoryRuns(sinceOf(r));
+      if (seq === seqRef.current) {
+        setData(next);
+        setError(null);
+      }
+    } catch (e) {
+      if (seq === seqRef.current) setError(e);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(range);
+  }, [load, range]);
+
+  return (
+    <FactoryView
+      data={data}
+      error={error ? messageOf(error) : null}
+      noAccess={isNoAccess(error)}
+      range={range}
+      onRangeChange={setRange}
+      onRetry={() => void load(range)}
+    />
+  );
+}

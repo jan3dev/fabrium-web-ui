@@ -18,6 +18,8 @@ import type { Project } from './project-records.js'
 
 export const CONTROL_PLANE_URL = 'https://control.example.org'
 export const CONTROL_PLANE_KEY = 'tenant-key-0123456789'
+export const FACTORY_URL = 'http://software-factory:8080'
+export const FACTORY_TOKEN = 'factory-token-0123456789'
 export const COMMIT = '0123456789abcdef0123456789abcdef01234567'
 export const ADMIN = '@ann:example.org'
 export const MEMBER = '@bob:example.org'
@@ -249,12 +251,31 @@ export function createTestApi(overrides: Partial<FabriumApiDeps> = {}) {
   }
   /** The public Haven model list. With `up` false it answers 503. No test reaches the network. */
   const haven = { up: true, models: [{ id: 'glm-5-3' }] as unknown[] }
+  /** The software factory: every request gets `reply`. */
+  const factory = {
+    requests: [] as ControlPlaneRequest[],
+    reply: jsonResponse(200, { runs: [], queue: [], summary: {} }) as Reply,
+  }
+  const factoryFetch = async (url: string, init?: RequestInit): Promise<Response> => {
+    const parsed = new URL(url)
+    const req: ControlPlaneRequest = {
+      method: init?.method ?? 'GET',
+      path: parsed.pathname + parsed.search,
+      authorization: new Headers(init?.headers).get('authorization'),
+      body: undefined,
+      signal: init?.signal,
+    }
+    factory.requests.push(req)
+    return typeof factory.reply === 'function' ? factory.reply(req) : factory.reply.clone()
+  }
   const fetchAll = ((input: string, init?: RequestInit) =>
     input.startsWith(CONTROL_PLANE_URL)
       ? controlPlaneFetch(input, init)
-      : input.startsWith(HAVEN_PRICING_URL)
-        ? Promise.resolve(haven.up ? jsonResponse(200, haven.models) : jsonResponse(503, {}))
-        : fake.fetch(input, init)) as typeof fetch
+      : input.startsWith(FACTORY_URL)
+        ? factoryFetch(input, init)
+        : input.startsWith(HAVEN_PRICING_URL)
+          ? Promise.resolve(haven.up ? jsonResponse(200, haven.models) : jsonResponse(503, {}))
+          : fake.fetch(input, init)) as typeof fetch
 
   const homeserver = 'http://tuwunel:8448'
   /** The central appservice client, `@zooid`, without the timeout of the API. */
@@ -267,6 +288,7 @@ export function createTestApi(overrides: Partial<FabriumApiDeps> = {}) {
     zooidCommit: COMMIT,
     homeserverUrl: 'https://chat.example.org',
     zooidHome,
+    factory: { url: FACTORY_URL, token: FACTORY_TOKEN },
     previews: false,
     conn: { homeserver, fetch: fetchAll },
     asToken: fake.centralToken,
@@ -291,6 +313,7 @@ export function createTestApi(overrides: Partial<FabriumApiDeps> = {}) {
     client,
     controlPlane,
     haven,
+    factory,
     zooidHome,
     workstationsDir,
     registrationsDir,
