@@ -65,7 +65,10 @@ export function FactoryView({ data, error, noAccess, range, onRangeChange, onRet
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-6">
         {noAccess ? (
-          <Notice title="No access">Only workspace admins and owners can see the factory.</Notice>
+          <Notice title="No access">
+            Only workspace admins and owners can see the factory. If you are one, the factory may
+            not be connected to this workspace.
+          </Notice>
         ) : data === null ? (
           <FirstLoad what="factory runs" error={error} onRetry={onRetry} />
         ) : (
@@ -164,15 +167,7 @@ function RepoTable({ repos }: { repos: Record<string, FactorySummary> }) {
   return (
     <div className="overflow-x-auto rounded-card border border-surface-border-primary">
       <table aria-label="By repository" className="w-full min-w-[56rem] border-collapse text-left">
-        <thead className="bg-surface-secondary">
-          <tr>
-            {REPO_HEADERS.map((header) => (
-              <th key={header} scope="col" className="px-4 py-2 text-caption1 font-medium text-text-secondary">
-                {header}
-              </th>
-            ))}
-          </tr>
-        </thead>
+        <TableHead headers={REPO_HEADERS} />
         <tbody>
           {Object.entries(repos).map(([repo, s]) => (
             <tr key={repo} className="border-t border-surface-border-primary">
@@ -203,19 +198,7 @@ function RunTable({ runs }: { runs: FactoryRun[] }) {
   return (
     <div className="overflow-x-auto rounded-card border border-surface-border-primary">
       <table aria-label="Runs" className="w-full min-w-[56rem] border-collapse text-left">
-        <thead className="bg-surface-secondary">
-          <tr>
-            {RUN_HEADERS.map((header) => (
-              <th
-                key={header}
-                scope="col"
-                className="px-4 py-2 text-caption1 font-medium text-text-secondary"
-              >
-                {header}
-              </th>
-            ))}
-          </tr>
-        </thead>
+        <TableHead headers={RUN_HEADERS} />
         <tbody>
           {runs.map((run) => (
             <RunRow key={`${run.repo}#${run.issue}`} run={run} />
@@ -227,6 +210,20 @@ function RunTable({ runs }: { runs: FactoryRun[] }) {
 }
 
 const cell = "px-4 py-2 text-body2 text-text-primary";
+
+function TableHead({ headers }: { headers: readonly string[] }) {
+  return (
+    <thead className="bg-surface-secondary">
+      <tr>
+        {headers.map((header) => (
+          <th key={header} scope="col" className="px-4 py-2 text-caption1 font-medium text-text-secondary">
+            {header}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
 
 const issueUrl = (repo: string, issue: number) => `https://github.com/${repo}/issues/${issue}`;
 
@@ -241,7 +238,7 @@ function RunRow({ run }: { run: FactoryRun }) {
       </th>
       <td className={cell}>
         {run.pr === null ? (
-          <span className="text-text-tertiary">—</span>
+          <span className="text-text-tertiary">{DASH}</span>
         ) : (
           <a href={`${repoUrl}/pull/${run.pr}`} target="_blank" rel="noreferrer" className="hover:underline">
             #{run.pr}
@@ -251,7 +248,7 @@ function RunRow({ run }: { run: FactoryRun }) {
       <td className={cell}>
         <Badge tone={STATE_TONE[run.state] ?? "neutral"}>{stateLabel(run.state)}</Badge>
       </td>
-      <td className={cell}>{run.duration_s === null ? "—" : formatDuration(run.duration_s * 1000)}</td>
+      <td className={cell}>{seconds(run.duration_s)}</td>
       <td className={cell}>
         {run.ci_attempts} CI · {run.review_attempts} review
       </td>

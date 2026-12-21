@@ -44,7 +44,12 @@ export function FactoryRoute() {
       error={error ? messageOf(error) : null}
       noAccess={isNoAccess(error)}
       range={range}
-      onRangeChange={setRange}
+      onRangeChange={(next) => {
+        // The totals of the old range must not show under the new range's label.
+        setData(null);
+        setError(null);
+        setRange(next);
+      }}
       onRetry={() => void load(range)}
     />
   );

@@ -252,6 +252,11 @@ describe("<FactoryRoute> without data", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "No access" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Only workspace admins and owners can see the factory. If you are one, the factory may not be connected to this workspace.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "30 days" })).toBeNull();
   });
 
@@ -287,6 +292,29 @@ describe("<FactoryRoute> time range", () => {
     await user.click(screen.getByRole("button", { name: "All time" }));
     await waitFor(() => expect(queries).toHaveLength(3));
     expect(queries[2]).toBe("");
+  });
+
+  it("hides the numbers of the old range while the new range loads", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { queries } = serve(runs([run()]));
+    mswServer.use(
+      http.get(`${API}/factory/runs`, async ({ request }) => {
+        queries.push(new URL(request.url).search);
+        if (queries.length > 1) await held;
+        return HttpResponse.json(runs([run()]));
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByRole("region", { name: "Totals" });
+    await user.click(screen.getByRole("button", { name: "7 days" }));
+
+    expect(await screen.findByText("Loading factory runs…")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Totals" })).toBeNull();
+    release();
+    expect(await screen.findByRole("region", { name: "Totals" })).toBeInTheDocument();
   });
 });
 
