@@ -256,15 +256,25 @@ export interface FabriumAccess {
   role: FabriumRole;
 }
 
+/** The factory's `RunState`. A newer factory may send a state that is not listed yet. */
+export type FactoryRunState = "implementing" | "review" | "question" | "done" | "blocked";
+
+/** An issue in a repository, `owner/name#number`. */
+export interface FactoryIssueRef {
+  repo: string;
+  issue: number;
+}
+
+export interface FactoryQueueItem extends FactoryIssueRef {
+  queued_at: number;
+}
+
 /**
  * One software factory run, as `GET /factory/runs` returns it. Times are Unix seconds.
  * The metric definitions are in the factory's docs/tech/agent-factory/listener.md, "Run metrics".
  */
-export interface FactoryRun {
-  repo: string;
-  issue: number;
-  /** ready, queued, implementing, question, review, done, blocked, … */
-  state: string;
+export interface FactoryRun extends FactoryIssueRef {
+  state: FactoryRunState;
   branch: string | null;
   pr: number | null;
   ci_attempts: number;
@@ -301,7 +311,7 @@ export interface FactorySummary {
 
 export interface FactoryRuns {
   runs: FactoryRun[];
-  queue: { repo: string; issue: number; queued_at: number }[];
+  queue: FactoryQueueItem[];
   summary: { total: FactorySummary; repos: Record<string, FactorySummary> };
 }
 

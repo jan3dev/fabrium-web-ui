@@ -1,12 +1,29 @@
+import type { ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { formatAbsoluteTime, formatDuration } from "@/lib/time";
-import type { FactoryRun, FactoryRuns, FactorySummary } from "../../model/types";
+import type {
+  FactoryIssueRef,
+  FactoryQueueItem,
+  FactoryRun,
+  FactoryRunState,
+  FactoryRuns,
+  FactorySummary,
+} from "../../model/types";
 import { FirstLoad, Notice } from "./vm-view";
 
-const STATE_LABEL: Record<string, string> = { done: "Merged", blocked: "Blocked" };
-const STATE_TONE: Record<string, "success" | "danger"> = { done: "success", blocked: "danger" };
+const RUN_STATE_LABEL: Record<FactoryRunState, string> = {
+  implementing: "Implementing",
+  review: "Review",
+  question: "Question",
+  done: "Merged",
+  blocked: "Blocked",
+};
+const RUN_STATE_TONE: Partial<Record<FactoryRunState, "success" | "danger">> = {
+  done: "success",
+  blocked: "danger",
+};
 
 const RUN_HEADERS = ["Issue", "PR", "State", "Duration", "Attempts", "Tokens", "Cost"];
 
@@ -14,8 +31,13 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
-const stateLabel = (state: string) =>
-  STATE_LABEL[state] ?? state.charAt(0).toUpperCase() + state.slice(1);
+const stateLabel = (state: FactoryRunState) =>
+  RUN_STATE_LABEL[state] ?? state.charAt(0).toUpperCase() + state.slice(1);
+
+/** The models without a price among the finished runs, which the totals count. */
+const unpricedModels = (runs: FactoryRun[]) => [
+  ...new Set(runs.filter((r) => r.finished_at !== null).flatMap((r) => r.unpriced_models)),
+];
 
 export type FactoryRange = "7d" | "30d" | "90d" | "all";
 
@@ -87,6 +109,15 @@ export function FactoryView({ data, error, noAccess, range, onRangeChange, onRet
                   </p>
                 </Alert>
               ) : null}
+              {data.summary.total.cost_usd === null ? (
+                <Alert tone="warning">
+                  <p>
+                    The cost is unknown: no price for{" "}
+                    {unpricedModels(data.runs).join(", ") || "a model of these runs"}. The cost totals
+                    show {DASH} until the factory has a price.
+                  </p>
+                </Alert>
+              ) : null}
               <Totals summary={data.summary.total} />
               {data.queue.length > 0 ? <Queue queue={data.queue} /> : null}
               {Object.keys(data.summary.repos).length > 0 ? (
@@ -108,8 +139,14 @@ export function FactoryView({ data, error, noAccess, range, onRangeChange, onRet
 const DASH = "—";
 const money = (v: number | null) => (v === null ? DASH : usd.format(v));
 const percent = (v: number | null) => (v === null ? DASH : `${Math.round(v * 100)}%`);
-const seconds = (v: number | null) => (v === null ? DASH : formatDuration(v * 1000));
+const duration = (s: number | null) => (s === null ? DASH : formatDuration(s * 1000));
 const average = (v: number | null) => (v === null ? DASH : decimal.format(v));
+const attempts = (ci: string | number, review: string | number) => `${ci} CI · ${review} review`;
+
+const GITHUB = "https://github.com";
+const issueKey = ({ repo, issue }: FactoryIssueRef) => `${repo}#${issue}`;
+const issueUrl = ({ repo, issue }: FactoryIssueRef) => `${GITHUB}/${repo}/issues/${issue}`;
+const pullUrl = (repo: string, pr: number) => `${GITHUB}/${repo}/pull/${pr}`;
 
 function Totals({ summary }: { summary: FactorySummary }) {
   const stats: [string, string][] = [
@@ -117,7 +154,7 @@ function Totals({ summary }: { summary: FactorySummary }) {
     ["Merge rate", percent(summary.merge_rate)],
     ["Cost", money(summary.cost_usd)],
     ["Cost per merged PR", money(summary.cost_per_merged_pr_usd)],
-    ["Time to merge", seconds(summary.avg_time_to_merge_s)],
+    ["Time to merge", duration(summary.avg_time_to_merge_s)],
     ["CI attempts per merged PR", average(summary.avg_ci_attempts)],
     ["Review attempts per merged PR", average(summary.avg_review_attempts)],
   ];
@@ -141,7 +178,7 @@ function Totals({ summary }: { summary: FactorySummary }) {
   );
 }
 
-function Queue({ queue }: { queue: FactoryRuns["queue"] }) {
+function Queue({ queue }: { queue: FactoryQueueItem[] }) {
   return (
     <section aria-labelledby="factory-queue">
       <h2 id="factory-queue" className="mb-2 font-heading text-body1 font-medium">
@@ -149,9 +186,9 @@ function Queue({ queue }: { queue: FactoryRuns["queue"] }) {
       </h2>
       <ul className="flex flex-col gap-1 text-body2">
         {queue.map((q) => (
-          <li key={`${q.repo}#${q.issue}`}>
-            <a href={issueUrl(q.repo, q.issue)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-              {q.repo}#{q.issue}
+          <li key={issueKey(q)}>
+            <a href={issueUrl(q)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+              {issueKey(q)}
             </a>
             <span className="text-text-secondary"> · waiting since {formatAbsoluteTime(q.queued_at * 1000)}</span>
           </li>
@@ -165,93 +202,91 @@ const REPO_HEADERS = ["Repository", "Merged", "Merge rate", "Cost", "Cost per me
 
 function RepoTable({ repos }: { repos: Record<string, FactorySummary> }) {
   return (
-    <div className="overflow-x-auto rounded-card border border-surface-border-primary">
-      <table aria-label="By repository" className="w-full min-w-[56rem] border-collapse text-left">
-        <TableHead headers={REPO_HEADERS} />
-        <tbody>
-          {Object.entries(repos).map(([repo, s]) => (
-            <tr key={repo} className="border-t border-surface-border-primary">
-              <th scope="row" className={`${cell} font-medium`}>
-                {repo}
-              </th>
-              <td className={cell}>
-                {s.merged} of {s.finished}
-              </td>
-              <td className={cell}>{percent(s.merge_rate)}</td>
-              <td className={cell}>{money(s.cost_usd)}</td>
-              <td className={cell}>{money(s.cost_per_merged_pr_usd)}</td>
-              <td className={cell}>{seconds(s.avg_time_to_merge_s)}</td>
-              <td className={cell}>
-                {s.avg_ci_attempts === null
-                  ? DASH
-                  : `${average(s.avg_ci_attempts)} CI · ${average(s.avg_review_attempts)} review`}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable label="By repository" headers={REPO_HEADERS}>
+      {Object.entries(repos).map(([repo, s]) => (
+        <tr key={repo} className="border-t border-surface-border-primary">
+          <th scope="row" className={`${cell} font-medium`}>
+            {repo}
+          </th>
+          <td className={cell}>
+            {s.merged} of {s.finished}
+          </td>
+          <td className={cell}>{percent(s.merge_rate)}</td>
+          <td className={cell}>{money(s.cost_usd)}</td>
+          <td className={cell}>{money(s.cost_per_merged_pr_usd)}</td>
+          <td className={cell}>{duration(s.avg_time_to_merge_s)}</td>
+          <td className={cell}>
+            {s.avg_ci_attempts === null
+              ? DASH
+              : attempts(average(s.avg_ci_attempts), average(s.avg_review_attempts))}
+          </td>
+        </tr>
+      ))}
+    </DataTable>
   );
 }
 
 function RunTable({ runs }: { runs: FactoryRun[] }) {
   return (
-    <div className="overflow-x-auto rounded-card border border-surface-border-primary">
-      <table aria-label="Runs" className="w-full min-w-[56rem] border-collapse text-left">
-        <TableHead headers={RUN_HEADERS} />
-        <tbody>
-          {runs.map((run) => (
-            <RunRow key={`${run.repo}#${run.issue}`} run={run} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable label="Runs" headers={RUN_HEADERS}>
+      {runs.map((run) => (
+        <RunRow key={issueKey(run)} run={run} />
+      ))}
+    </DataTable>
   );
 }
 
 const cell = "px-4 py-2 text-body2 text-text-primary";
 
-function TableHead({ headers }: { headers: readonly string[] }) {
+function DataTable({
+  label,
+  headers,
+  children,
+}: {
+  label: string;
+  headers: readonly string[];
+  children: ReactNode;
+}) {
   return (
-    <thead className="bg-surface-secondary">
-      <tr>
-        {headers.map((header) => (
-          <th key={header} scope="col" className="px-4 py-2 text-caption1 font-medium text-text-secondary">
-            {header}
-          </th>
-        ))}
-      </tr>
-    </thead>
+    <div className="overflow-x-auto rounded-card border border-surface-border-primary">
+      <table aria-label={label} className="w-full min-w-[56rem] border-collapse text-left">
+        <thead className="bg-surface-secondary">
+          <tr>
+            {headers.map((header) => (
+              <th key={header} scope="col" className="px-4 py-2 text-caption1 font-medium text-text-secondary">
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
   );
 }
 
-const issueUrl = (repo: string, issue: number) => `https://github.com/${repo}/issues/${issue}`;
-
 function RunRow({ run }: { run: FactoryRun }) {
-  const repoUrl = `https://github.com/${run.repo}`;
   return (
     <tr className="border-t border-surface-border-primary">
       <th scope="row" className={`${cell} font-medium`}>
-        <a href={issueUrl(run.repo, run.issue)} target="_blank" rel="noreferrer" className="hover:underline">
-          {run.repo}#{run.issue}
+        <a href={issueUrl(run)} target="_blank" rel="noreferrer" className="hover:underline">
+          {issueKey(run)}
         </a>
       </th>
       <td className={cell}>
         {run.pr === null ? (
           <span className="text-text-tertiary">{DASH}</span>
         ) : (
-          <a href={`${repoUrl}/pull/${run.pr}`} target="_blank" rel="noreferrer" className="hover:underline">
+          <a href={pullUrl(run.repo, run.pr)} target="_blank" rel="noreferrer" className="hover:underline">
             #{run.pr}
           </a>
         )}
       </td>
       <td className={cell}>
-        <Badge tone={STATE_TONE[run.state] ?? "neutral"}>{stateLabel(run.state)}</Badge>
+        <Badge tone={RUN_STATE_TONE[run.state] ?? "neutral"}>{stateLabel(run.state)}</Badge>
       </td>
-      <td className={cell}>{seconds(run.duration_s)}</td>
-      <td className={cell}>
-        {run.ci_attempts} CI · {run.review_attempts} review
-      </td>
+      <td className={cell}>{duration(run.duration_s)}</td>
+      <td className={cell}>{attempts(run.ci_attempts, run.review_attempts)}</td>
       <td className={cell}>
         {run.usage_reports === 0 ? (
           <span className="text-text-secondary">No usage report</span>
@@ -263,7 +298,7 @@ function RunRow({ run }: { run: FactoryRun }) {
         {run.cost_usd === null ? (
           <span className="text-text-secondary">Unknown: no price for {run.unpriced_models.join(", ")}</span>
         ) : (
-          usd.format(run.cost_usd)
+          money(run.cost_usd)
         )}
       </td>
     </tr>

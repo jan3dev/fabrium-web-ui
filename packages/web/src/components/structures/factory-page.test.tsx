@@ -228,6 +228,26 @@ describe("<FactoryRoute> gaps in the cost", () => {
     expect(within(rowOf("acme/sandbox#3")).getByText("Unknown: no price for mystery, other")).toBeInTheDocument();
   });
 
+  it("explains an unknown total cost with the finished runs' unpriced models", async () => {
+    serve(
+      runs(
+        [
+          run({ cost_usd: null, unpriced_models: ["mystery"] }),
+          run({ issue: 4, cost_usd: null, unpriced_models: ["mystery", "other"] }),
+          run({ issue: 5, state: "review", finished_at: null, cost_usd: null, unpriced_models: ["open"] }),
+        ],
+        { summary: { total: summary({ finished: 2, merged: 2, cost_usd: null }), repos: {} } },
+      ),
+    );
+    renderPage();
+
+    expect(
+      await screen.findByText(
+        "The cost is unknown: no price for mystery, other. The cost totals show — until the factory has a price.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("marks a run without a usage report", async () => {
     serve(runs([run({ usage_reports: 0, input_tokens: 0, output_tokens: 0, cost_usd: 0 })]));
     renderPage();
