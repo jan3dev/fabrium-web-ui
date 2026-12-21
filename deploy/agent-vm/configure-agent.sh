@@ -210,6 +210,7 @@ else
         options: {apiKey: "{env:HAVEN_API_KEY}"},
         models: {($model): {name: ($model + " (Haven)"), tool_call: true, limit: {context: 64000, output: 16384}}}
       }
+    | .permission = ({"*": "allow"} + (.permission // {}))
     | .permission.webfetch //= "allow"' <<<"$CURRENT")"
   if [ "$(jq -cS . <<<"$NEW")" = "$(jq -cS . <<<"$CURRENT")" ]; then
     log "$OPENCODE_JSON is up to date"
