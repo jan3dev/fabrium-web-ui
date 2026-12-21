@@ -45,6 +45,8 @@ export function FactoryRoute() {
       noAccess={isNoAccess(error)}
       range={range}
       onRangeChange={(next) => {
+        // SegmentedControl also reports the selected option; the effect would not re-run.
+        if (next === range) return;
         // The totals of the old range must not show under the new range's label.
         setData(null);
         setError(null);

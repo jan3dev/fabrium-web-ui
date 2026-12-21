@@ -336,6 +336,19 @@ describe("<FactoryRoute> time range", () => {
     release();
     expect(await screen.findByRole("region", { name: "Totals" })).toBeInTheDocument();
   });
+
+  it("keeps the numbers when the selected range is clicked again", async () => {
+    const { queries } = serve(runs([run()]));
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByRole("region", { name: "Totals" });
+    await user.click(screen.getByRole("button", { name: "30 days" }));
+
+    expect(screen.getByRole("region", { name: "Totals" })).toBeInTheDocument();
+    expect(screen.queryByText("Loading factory runs…")).toBeNull();
+    expect(queries).toHaveLength(1);
+  });
 });
 
 /** The value of the statistic `label` in `region`. */
