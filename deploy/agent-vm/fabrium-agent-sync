@@ -163,7 +163,7 @@ apply_list() {
       "$work/list.json" >"$work/new" || die "cannot build AGENTS.md of $name"
     put "$dir/AGENTS.md"
 
-    # The keys that configure-agent.sh owns: model and provider.haven. Other keys stay.
+    # The keys that configure-agent.sh owns: model, provider.haven and permission["*"] (kept first). Other keys stay.
     base=$dir/opencode.json
     jq -e 'type == "object"' "$base" >/dev/null 2>&1 || base=$work/empty.json
     jq --slurpfile list "$work/list.json" --argjson i "$i" --arg npm "$HAVEN_PROVIDER_NPM" '
