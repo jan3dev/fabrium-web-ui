@@ -11,8 +11,8 @@ import {
   startVm,
   stopVm,
 } from "../../client/fabrium-api";
-import { usePeople } from "../../hooks/use-people";
 import { useGithubApp } from "../../hooks/use-github-app";
+import { usePeople } from "../../hooks/use-people";
 import { useProjects } from "../../hooks/use-projects";
 import { useVms } from "../../hooks/use-vms";
 import type { Vm, VmCredentials, VmOwnerInput } from "../../model/types";
@@ -134,7 +134,7 @@ export function VmRoute() {
       {replaced ? (
         <UpdateCredentialsDialog
           open
-          githubApp={githubApp}
+          offerGithubApp={githubApp}
           onOpenChange={(open) => {
             if (!open) setReplacing(null);
           }}

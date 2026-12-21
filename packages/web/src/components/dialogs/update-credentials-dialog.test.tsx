@@ -101,7 +101,7 @@ describe("<UpdateCredentialsDialog>", () => {
   });
 
   it("sends github_app and no token when the App is chosen", async () => {
-    const { user, onSubmit } = setup({ githubApp: true });
+    const { user, onSubmit } = setup({ offerGithubApp: true });
     expect(field("GitHub access")).toHaveValue("token");
     await user.type(field("Haven API key"), "hk-1");
     await user.type(field("GitHub token"), "gh-1");
@@ -112,7 +112,7 @@ describe("<UpdateCredentialsDialog>", () => {
   });
 
   it("sends no GitHub credential when No GitHub access is chosen", async () => {
-    const { user, onSubmit } = setup({ githubApp: true });
+    const { user, onSubmit } = setup({ offerGithubApp: true });
     await user.type(field("Haven API key"), "hk-1");
     await user.type(field("GitHub token"), "gh-1");
     await user.selectOptions(field("GitHub access"), "none");

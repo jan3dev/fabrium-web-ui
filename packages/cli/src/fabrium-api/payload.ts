@@ -12,14 +12,16 @@ export interface BootstrapPayload {
   script: string
 }
 
+/** How a VM reaches GitHub: a pasted token, or short-lived tokens of the daemon's GitHub App. */
+export type GithubAccess = { kind: 'token'; token: string } | { kind: 'app' }
+
 /** The payload of contracts section 4. The VM reads its agents from the control plane. */
 export interface PayloadInput {
   /** The bundle `.env`, as written on the central box. */
   env: string
   havenApiKey: string
-  githubToken?: string
-  /** The VM pushes with the GitHub App of the daemon instead of a token. */
-  githubApp?: boolean
+  /** Absent: the VM has no GitHub access. */
+  github?: GithubAccess
   /** Full commit of the running zooid image; the VM checks it out. */
   commit: string
   /** The user who asked for the VM. The new agent greets them in a direct message once it works. */
@@ -96,9 +98,8 @@ export function buildPayload(input: PayloadInput): BootstrapPayload {
     throw new Error('agent must be an agent name')
   }
   const secrets: [string, string][] = [['HAVEN_API_KEY', input.havenApiKey]]
-  if (input.githubToken && input.githubApp) throw new Error('a VM takes a GitHub token or the GitHub App, not both')
-  if (input.githubToken) secrets.push(['GH_TOKEN', input.githubToken])
-  if (input.githubApp) secrets.push(['FABRIUM_GITHUB_APP', '1'])
+  if (input.github?.kind === 'token') secrets.push(['GH_TOKEN', input.github.token])
+  if (input.github?.kind === 'app') secrets.push(['FABRIUM_GITHUB_APP', '1'])
   if (input.creator !== undefined) secrets.push(['FABRIUM_CREATOR', input.creator])
   if (input.agent !== undefined) secrets.push(['FABRIUM_AGENT', input.agent])
 

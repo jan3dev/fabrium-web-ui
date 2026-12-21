@@ -73,6 +73,11 @@ export interface VmGithubToken {
   git_user_email: string
 }
 
+/** Hands out the installation tokens that VMs push with. */
+export interface VmTokenSource {
+  vmToken(): Promise<VmGithubToken>
+}
+
 export interface GithubAppDeps extends GithubAppConfig {
   fetch: typeof fetch
   apiUrl?: string
@@ -86,7 +91,7 @@ const base64url = (data: string | Buffer) => Buffer.from(data).toString('base64u
 const MIN_LIFE_MS = 15 * 60_000
 
 /** Installation tokens of the App, cached until they near their end. One token serves every VM. */
-export function createGithubApp(deps: GithubAppDeps): { vmToken(): Promise<VmGithubToken> } {
+export function createGithubApp(deps: GithubAppDeps): VmTokenSource {
   const apiUrl = (deps.apiUrl ?? 'https://api.github.com').replace(/\/+$/, '')
   const now = deps.now ?? Date.now
   let installationId = deps.installationId

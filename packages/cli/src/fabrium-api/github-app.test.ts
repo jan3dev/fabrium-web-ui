@@ -331,4 +331,25 @@ describe('creating and replacing a VM with the GitHub App', () => {
     expect(marker()).toBe(false)
     expect(secretsOf(path)).toBe("HAVEN_API_KEY='hk'\nGH_TOKEN='ghp_x'\n")
   })
+
+  it('a refused replace keeps the marker of the old VM', async () => {
+    setup()
+    vms = [VM]
+    Object.assign(store.records[0]!, { vm: 'lima', rooms: ['#general:example.org'] })
+    await ensureVmBundle(join(api.workstationsDir, 'lima'), {
+      workstation: 'lima',
+      serverName: 'example.org',
+      homeserverUrl: 'https://chat.example.org',
+      space: 'dev',
+    })
+    api.controlPlane.on('POST', `/v1/vms/${VM.id}/recreate`, jsonResponse(409, { error: 'busy' }))
+    const recreate = (json: unknown) => api.request('POST', `/vms/${VM.id}/recreate`, { json })
+
+    expect((await recreate({ haven_api_key: 'hk', github_app: true })).status).toBe(409)
+    expect(marker()).toBe(false)
+
+    await setGithubApp(join(api.workstationsDir, 'lima'), true)
+    expect((await recreate({ haven_api_key: 'hk', github_token: 'ghp_x' })).status).toBe(409)
+    expect(marker()).toBe(true)
+  })
 })

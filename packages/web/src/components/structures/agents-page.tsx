@@ -147,7 +147,7 @@ export function AgentsRoute() {
             canManageProjects={projects.list?.can.manage ?? false}
             onCreateProject={createProjectFor}
             onSubmit={createVmFor}
-            githubApp={githubApp}
+            offerGithubApp={githubApp}
           />
           <DeleteAgentDialog
             open={open?.kind === "delete"}

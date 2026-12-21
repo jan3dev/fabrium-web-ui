@@ -150,12 +150,12 @@ describe("<CreateVmDialog>", () => {
   it("offers the GitHub App only when the instance has one", () => {
     const { rerender } = setup();
     expect(screen.queryByLabelText("GitHub access")).toBeNull();
-    rerender({ githubApp: true });
+    rerender({ offerGithubApp: true });
     expect(field("GitHub access")).toHaveValue("token");
   });
 
   it("sends github_app instead of the token when the App is chosen", async () => {
-    const { user, onSubmit } = setup({ githubApp: true });
+    const { user, onSubmit } = setup({ offerGithubApp: true });
     await user.type(field("VM name"), "lima");
     await user.type(field("Haven API key"), "hk-1");
     await user.type(field("GitHub token"), "gh-1");

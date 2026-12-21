@@ -129,6 +129,7 @@ HAVEN_MODEL="${HAVEN_MODEL:-$(file_value "$SECRETS_FILE" HAVEN_MODEL)}"
 case "${FABRIUM_GITHUB_APP:-}" in "" | 0 | 1) ;; *) die "FABRIUM_GITHUB_APP must be 1, 0 or unset" ;; esac
 if [ "${FABRIUM_GITHUB_APP:-}" = 1 ]; then
   [ -z "${GH_TOKEN:-}" ] || die "GH_TOKEN and FABRIUM_GITHUB_APP=1 are both set: keep one"
+  GH_TOKEN=""
 elif [ -n "${GH_TOKEN:-}" ] || [ "${FABRIUM_GITHUB_APP:-}" = 0 ]; then
   FABRIUM_GITHUB_APP=""
   GH_TOKEN="${GH_TOKEN:-$(file_value "$SECRETS_FILE" GH_TOKEN)}"
@@ -308,6 +309,11 @@ if [ -n "$FABRIUM_GITHUB_APP" ]; then
   set_git_helper '!/usr/local/bin/fabrium-github-token git-credential'
   log "git commits as $GIT_USER_NAME <$GIT_USER_EMAIL> and pushes with GitHub App tokens from the central box"
 elif [ -z "$GH_TOKEN" ]; then
+  # Not grep -q: with pipefail, git can fail with SIGPIPE when grep exits early.
+  if git config --global --get-all credential.https://github.com.helper | grep -F fabrium-github-token >/dev/null; then
+    git config --global --unset-all credential.https://github.com.helper
+    log "removed the git credential helper of the GitHub App mode"
+  fi
   log "No GH_TOKEN: git has no GitHub access (the agent cannot push or open pull requests)"
 else
   command -v gh >/dev/null 2>&1 || die "gh is missing: install the GitHub CLI"

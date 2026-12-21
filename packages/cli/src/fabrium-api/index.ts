@@ -7,10 +7,16 @@ import { agentRoutes, needsProjectVm, type AgentContext } from './agents.js'
 import { isAdmin, managesVms, requireRole, type Caller } from './auth.js'
 import type { FabriumApiConfig } from './config.js'
 import { createControlPlane, relay } from './control-plane.js'
-import { createGithubApp } from './github-app.js'
-import { vmGithubTokenRoutes } from './vm-github-token.js'
-import { createVm, parseAutoStopHours, parseCreateRequest, parseCredentials, recreateVm } from './create.js'
+import {
+  createVm,
+  parseAutoStopHours,
+  parseCreateRequest,
+  parseCredentials,
+  recreateVm,
+  type CreateDeps,
+} from './create.js'
 import { ApiError, apiErrorHandler } from './errors.js'
+import { createGithubApp } from './github-app.js'
 import { createLaunches } from './launches.js'
 import type { MatrixConn } from './matrix.js'
 import { createModels } from './models.js'
@@ -20,6 +26,7 @@ import { fetchProjects } from './project-records.js'
 import { projectRoutes } from './projects.js'
 import { createQueue } from './queue.js'
 import { createRoster } from './roster.js'
+import { vmGithubTokenRoutes } from './vm-github-token.js'
 import { changeVmOwner, relayVm, vmView, type VmDecorator } from './vm-projects.js'
 import { fetchVms } from './vms.js'
 
@@ -50,6 +57,8 @@ export interface FabriumApiDeps extends FabriumApiConfig {
 
 export function fabriumApi(deps: FabriumApiDeps): {
   app: Hono<{ Variables: { caller: Caller } }>
+  /** The routes that agent VMs call with their VM token, outside the role check. */
+  vmApp: Hono
   /** Rebuilds the roster of every VM name from the records. Throws when the records cannot be read. */
   rebuildRosters(): Promise<void>
 } {
@@ -170,6 +179,8 @@ export function fabriumApi(deps: FabriumApiDeps): {
     return deps.zooidCommit
   }
 
+  const vmDeps = (commit: string): CreateDeps => ({ ...agents, commit, workstationsDir, githubAppConfigured })
+
   async function jsonBody(c: { req: { json(): Promise<unknown> } }): Promise<unknown> {
     return c.req.json().catch(() => {
       throw new ApiError(400, { error: 'the body must be JSON' })
@@ -179,7 +190,7 @@ export function fabriumApi(deps: FabriumApiDeps): {
   app.get('/access', (c) => {
     const { userId, role } = c.get('caller')
     // The VM dialogs offer "GitHub App" only when it is there.
-    return c.json({ user_id: userId, role, github_app: deps.githubApp !== undefined })
+    return c.json({ user_id: userId, role, github_app: githubAppConfigured })
   })
 
   app.get('/vms', async (c) => {
@@ -208,7 +219,7 @@ export function fabriumApi(deps: FabriumApiDeps): {
   app.post('/vms', async (c) => {
     const commit = zooidCommit()
     const req = parseCreateRequest(await jsonBody(c))
-    return createVm({ ...agents, commit, workstationsDir, githubAppConfigured }, c.get('caller'), req)
+    return createVm(vmDeps(commit), c.get('caller'), req)
   })
 
   app.post('/vms/:id/recreate', async (c) => {
@@ -225,12 +236,7 @@ export function fabriumApi(deps: FabriumApiDeps): {
       // The new VM keeps the project of this one: a personal VM may not hold a project agent.
       const records = await fetchRecords(controlPlane)
       if (breaksProjectVmRule(hasProjectAgent(records, vm.name), vm)) throw needsProjectVm()
-      return recreateVm(
-        { ...agents, commit, workstationsDir, githubAppConfigured },
-        vm,
-        creds,
-        await decorator(caller),
-      )
+      return recreateVm(vmDeps(commit), vm, creds, await decorator(caller))
     })
   })
 
@@ -284,6 +290,12 @@ export function fabriumApi(deps: FabriumApiDeps): {
 
   return {
     app,
+    vmApp: vmGithubTokenRoutes({
+      workstationsDir,
+      tokens: deps.githubApp
+        ? createGithubApp({ ...deps.githubApp, fetch: deps.githubFetch ?? deps.conn.fetch, now: deps.now })
+        : undefined,
+    }),
     // In the queue, so no write lands mid-rebuild; a failed read throws rather than empty every roster.
     rebuildRosters: () =>
       queue(async () => roster.rebuildAll(await fetchRecords(controlPlane), await fetchProjects(controlPlane))),
@@ -310,15 +322,7 @@ async function bodyObject(text: Promise<string>): Promise<Record<string, unknown
 export function mountFabriumApi(app: Hono, deps: FabriumApiDeps): { rebuildRosters(): Promise<void> } {
   const api = fabriumApi(deps)
   // Before the browser API: a VM has no OpenID token and no role, so the role check must not see it.
-  app.route(
-    '/_fabrium/v1/vm',
-    vmGithubTokenRoutes({
-      workstationsDir: join(deps.zooidHome, 'workstations'),
-      githubApp: deps.githubApp
-        ? createGithubApp({ ...deps.githubApp, fetch: deps.githubFetch ?? deps.conn.fetch, now: deps.now })
-        : undefined,
-    }),
-  )
+  app.route('/_fabrium/v1/vm', api.vmApp)
   app.route('/_fabrium/v1', api.app)
   return { rebuildRosters: api.rebuildRosters }
 }

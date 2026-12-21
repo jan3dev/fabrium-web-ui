@@ -11,10 +11,10 @@ import {
   type AgentContext,
 } from './agents.js'
 import type { Caller } from './auth.js'
-import { MARKER, VM_NAME_RE, readBundleEnv, setGithubApp } from './bundle.js'
+import { MARKER, VM_NAME_RE, hasGithubApp, readBundleEnv, setGithubApp } from './bundle.js'
 import { describeFailure, relay } from './control-plane.js'
 import { ApiError } from './errors.js'
-import { buildPayload, isStrictUserId, secretProblem } from './payload.js'
+import { buildPayload, isStrictUserId, secretProblem, type GithubAccess } from './payload.js'
 import { checkPerson } from './people.js'
 import { hasProjectAgent, isProject, sees } from './policy.js'
 import { relayVm, vmView, type VmDecorator } from './vm-projects.js'
@@ -29,8 +29,7 @@ export interface CreateRequest {
   /** Hours of uptime after which the VM stops itself. */
   autoStopHours?: number
   havenApiKey: string
-  githubToken?: string
-  githubApp?: boolean
+  github?: GithubAccess
   /** The project of a project VM. Absent: a personal VM of the caller. */
   projectId?: string
 }
@@ -73,28 +72,29 @@ function jsonObject(raw: unknown): Record<string, unknown> {
 
 export interface VmCredentials {
   havenApiKey: string
-  githubToken?: string
-  /** Push with the GitHub App of the daemon: short-lived tokens, no `githubToken`. */
-  githubApp?: boolean
+  /** Absent: the VM has no GitHub access. */
+  github?: GithubAccess
 }
 
 /** The credentials of a VM. Every failure is a 400 with a message that holds no secret. */
 export function parseCredentials(raw: unknown): VmCredentials {
   const body = jsonObject(raw)
   if (body.github_app != null && typeof body.github_app !== 'boolean') throw bad('github_app must be a boolean')
-  const githubToken = secret(body.github_token, 'github_token', false)
-  const githubApp = body.github_app === true
-  if (githubApp && githubToken !== undefined) throw bad('give github_token or github_app, not both')
+  const token = secret(body.github_token, 'github_token', false)
+  const app = body.github_app === true
+  if (app && token !== undefined) throw bad('give github_token or github_app, not both')
+  const github: GithubAccess | undefined = app ? { kind: 'app' } : token ? { kind: 'token', token } : undefined
   return {
     havenApiKey: secret(body.haven_api_key, 'haven_api_key', true)!,
-    githubToken,
-    ...(githubApp ? { githubApp } : {}),
+    ...(github ? { github } : {}),
   }
 }
 
+const usesGithubApp = (creds: VmCredentials) => creds.github?.kind === 'app'
+
 /** A VM may ask for the GitHub App only when the daemon has one. */
 function checkGithubApp(deps: CreateDeps, creds: VmCredentials): void {
-  if (creds.githubApp && !deps.githubAppConfigured) {
+  if (usesGithubApp(creds) && !deps.githubAppConfigured) {
     throw bad('github_app: this instance has no GitHub App (FABRIUM_GITHUB_APP_ID)')
   }
 }
@@ -178,12 +178,11 @@ export function createVm(deps: CreateDeps, caller: Caller, req: CreateRequest): 
       console.warn(`[fabrium] ${req.name}: no greeting, the caller's user ID is outside the strict grammar`)
     }
     // Before the launch: the VM asks for its first token during its setup.
-    await setGithubApp(join(deps.workstationsDir, req.name), req.githubApp === true)
+    await setGithubApp(join(deps.workstationsDir, req.name), usesGithubApp(req))
     const payload = buildPayload({
       env: admitted.env,
       havenApiKey: req.havenApiKey,
-      githubToken: req.githubToken,
-      githubApp: req.githubApp,
+      github: req.github,
       commit: deps.commit,
       creator,
       agent: agent.name,
@@ -239,12 +238,17 @@ export async function recreateVm(
   const dir = join(deps.workstationsDir, vm.name)
   const env = VM_NAME_RE.test(vm.name) ? await readBundleEnv(dir) : null
   if (env === null) throw new ApiError(409, { error: 'the vm has no bundle' })
-  await setGithubApp(dir, creds.githubApp === true)
+  // The old VM has the same VM token: a refused replace gives its marker back.
+  const hadGithubApp = await hasGithubApp(dir)
+  await setGithubApp(dir, usesGithubApp(creds))
   const payload = buildPayload({ env, ...creds, commit: deps.commit })
   // The new VM gets the project of the registry row. Kept after a 5xx or no answer, as for a create.
   const launch = deps.launches.add(vm.name, vm.project_id ?? null)
   const path = `/v1/vms/${encodeURIComponent(vm.id)}/recreate`
   const upstream = await deps.controlPlane.request('POST', path, { bootstrap: payload })
-  if (!upstream.ok && upstream.status < 500) deps.launches.drop(launch)
+  if (!upstream.ok && upstream.status < 500) {
+    deps.launches.drop(launch)
+    await setGithubApp(dir, hadGithubApp)
+  }
   return relayVm(upstream, decorate)
 }
