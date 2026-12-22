@@ -67,6 +67,10 @@ services:
       - FABRIUM_CONTROL_PLANE_KEY_FILE
       - FABRIUM_HAVEN_MODEL
       - FABRIUM_VM_ROOMS
+      # GitHub App tokens for VMs (see "GitHub App for VMs"). Off without the first two; the key file is under ZOOID_HOME.
+      - FABRIUM_GITHUB_APP_ID
+      - FABRIUM_GITHUB_APP_KEY_FILE
+      - FABRIUM_GITHUB_APP_INSTALLATION_ID
       # The Factory page (see "Factory page" in deploy/README.md). Off without both; deploy.sh sets them.
       - FABRIUM_FACTORY_URL
       - FABRIUM_FACTORY_TOKEN_FILE

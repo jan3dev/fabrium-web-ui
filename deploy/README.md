@@ -322,7 +322,8 @@ uses the first agent of `zooid.yaml` in sorted order.
 | `HAVEN_API_KEY` | yes | Haven API key (`hvn1_…`). opencode reads it from the environment |
 | `HAVEN_MODEL` | yes | A Haven model with tool calling, for example `glm-5-3`. When the model is wrong, the script lists the models on Haven |
 | `GH_TOKEN` | no | GitHub token for git and `gh`. Without it, the agent cannot push or open pull requests. Needs `gh` on the VM |
-| `GIT_USER_NAME`, `GIT_USER_EMAIL` | no | The git author. Default: the name and the noreply address of the `GH_TOKEN` account |
+| `FABRIUM_GITHUB_APP` | no | `1`: git and `gh` get short-lived tokens of the instance's GitHub App instead of `GH_TOKEN` (see "GitHub App for VMs"); `0` goes back to `GH_TOKEN`. Needs `gh` and `jq` on the VM |
+| `GIT_USER_NAME`, `GIT_USER_EMAIL` | no | The git author. Default: the name and the noreply address of the `GH_TOKEN` account, or the App's bot |
 
 ```bash
 read -rsp 'Haven key: ' HAVEN_API_KEY; echo; export HAVEN_API_KEY
@@ -341,8 +342,10 @@ The script:
    the commands for this box.
 2. Stops when `~/.config/opencode/opencode.json` sets a `model` or a `haven` or `haven-local` provider:
    opencode merges that file with the agent's config.
-3. Writes `opencode.json` in the agent's working directory. It sets `model` and `provider.haven`; the other
-   keys stay.
+3. Writes `opencode.json` in the agent's working directory. It sets `model` and `provider.haven`, and puts
+   `"*": "allow"` first in `permission`: the VM is the sandbox, so the agent asks for no approval. The other
+   keys stay, and a `permission` key of the file still wins over `"*"`. A `permission` string becomes the
+   `"*"` rule.
 4. Runs one opencode turn with the binary, the environment files and the working directory of the service
    (`systemd-run --user`). The model must read a file with a tool, so the turn checks the key, the model and
    tool calling. The first turn installs the provider package and can take a few minutes. The script stores
@@ -782,6 +785,46 @@ The appservice of a VM acts as every user whose name starts with `<ws>.`. Before
 refuses the name (`409`) when a member of the workforce space has such a name, or when `@<ws>.<agent>` exists
 already. It cannot see a user who is not in the workforce space. A user outside the space with a name such as
 `lima.bob` still falls under a VM named `lima`: do not name a VM like the start of such a name.
+
+### GitHub App for VMs
+
+A VM can push with a GitHub App instead of a pasted token: its agents then open pull requests and post reviews
+as `<app-slug>[bot]`. A GitHub App has no long-lived token. The daemon holds the App's private key and mints
+installation tokens that last one hour; the VM asks for one when it needs it.
+
+Set up, once per instance:
+
+1. In the App's settings on GitHub, give it the repository permissions Contents, Pull requests, and Issues
+   (read and write), Checks (read), and Metadata (read). Install it on the repositories the agents work on.
+   VM tokens cover every repository of the installation, with these permissions and never Workflows.
+2. Copy the App's private key to `ZOOID_HOME` (mode 600, owned by the daemon user), and in `ZOOID_HOME/.env`
+   set `FABRIUM_GITHUB_APP_ID` and `FABRIUM_GITHUB_APP_KEY_FILE` (absolute path, no `~`). When the App is installed
+   on more than one account or organization, set `FABRIUM_GITHUB_APP_INSTALLATION_ID` as well; without it, the
+   endpoint answers `503`.
+3. Deploy. The daemon logs `[fabrium] GitHub App <id> for VMs at /_fabrium/v1/vm/github-token`, and
+   `GET /_fabrium/v1/access` answers `github_app: true`.
+
+The Create VM and Update credentials dialogs then show **GitHub access** with the choices GitHub token, GitHub
+App of this instance, and No GitHub access. To move an existing VM to the App, use **Replace a VM** with the
+App selected. The choice is stored as the file `.github-app` in the VM's bundle (`workstations/<vm>/`).
+
+On the VM, `configure-agent.sh` installs `/usr/local/bin/fabrium-github-token` and a `gh` wrapper at
+`/usr/local/bin/gh`, and sets the git credential helper and the git author to the App's bot. The script posts the
+VM's appservice token (`MATRIX_AS_TOKEN`) to `<HOMESERVER_URL>/_fabrium/v1/vm/github-token`, and caches the answer
+in `$XDG_RUNTIME_DIR` (mode 600) while more than ten minutes remain. `fabrium-github-token` prints a token by hand.
+
+The endpoint answers `401` for a token that is not a VM's, and `403` for a VM that does not use the App. It
+takes no OpenID role: the appservice token authenticates the VM.
+
+Security:
+
+- Any agent on such a VM can push to every repository of the installation. Give the App only the repositories
+  the agents may change, and protect `main` with required reviews.
+- The key gives the App's full permissions, beyond those of the VM tokens. Agents on the zooid host run as the
+  daemon user and can read it, as they can the control plane key.
+- A leaked VM token lasts at most one hour. To cut a VM off, replace it with another GitHub choice, or delete it:
+  its bundle, and with it its appservice token, goes away. To cut every VM off, remove the two variables and
+  deploy, or revoke the key on GitHub.
 
 ## Live app previews
 

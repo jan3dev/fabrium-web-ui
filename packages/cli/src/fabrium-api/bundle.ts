@@ -143,6 +143,19 @@ export async function removeBundle(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true })
 }
 
+/** Marks a VM that pushes with the GitHub App: only such a VM gets App tokens. */
+export const GITHUB_APP_MARKER = '.github-app'
+
+/** Create or remove the GitHub App marker of a bundle. */
+export async function setGithubApp(dir: string, on: boolean): Promise<void> {
+  const path = join(dir, GITHUB_APP_MARKER)
+  if (on) await writeFile(path, 'This VM pushes with the GitHub App of the zooid daemon.\n', { mode: 0o600 })
+  else await rm(path, { force: true })
+}
+
+/** The bundle has the GitHub App marker. */
+export const hasGithubApp = (dir: string) => access(join(dir, GITHUB_APP_MARKER)).then(() => true, () => false)
+
 /** The last `KEY=value` line wins, as in the scripts (`tail -n 1`). */
 export function envVar(env: string, key: string): string | undefined {
   let value: string | undefined

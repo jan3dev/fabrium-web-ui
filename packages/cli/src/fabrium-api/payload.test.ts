@@ -3,13 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildPayload, FULL_COMMIT_RE, shellQuote } from './payload.js'
+import { buildPayload, FULL_COMMIT_RE, shellQuote, type PayloadInput } from './payload.js'
 
 const commit = '0123456789abcdef0123456789abcdef01234567'
-const input = {
+const input: PayloadInput = {
   env: 'WORKSTATION=lima\n',
   havenApiKey: 'hk',
-  githubToken: 'gh',
+  github: { kind: 'token', token: 'gh' },
   commit,
 }
 
@@ -54,11 +54,13 @@ describe('buildPayload', () => {
     expect(all.files[1]!.content).toBe(
       "HAVEN_API_KEY='hk'\nGH_TOKEN='gh'\nFABRIUM_CREATOR='@ann:example.org'\nFABRIUM_AGENT='reviewer'\n",
     )
-    expect(buildPayload({ ...input, githubToken: undefined }).files[1]!.content).toBe("HAVEN_API_KEY='hk'\n")
+    expect(buildPayload({ ...input, github: undefined }).files[1]!.content).toBe("HAVEN_API_KEY='hk'\n")
   })
 
-  it.each(['', undefined])('omits GH_TOKEN when the token is %j', (githubToken) => {
-    expect(buildPayload({ ...input, githubToken }).files[1]!.content).toBe("HAVEN_API_KEY='hk'\n")
+  it('a VM with the GitHub App gets FABRIUM_GITHUB_APP and no GH_TOKEN', () => {
+    expect(buildPayload({ ...input, github: { kind: 'app' } }).files[1]!.content).toBe(
+      "HAVEN_API_KEY='hk'\nFABRIUM_GITHUB_APP='1'\n",
+    )
   })
 
   it('has no HAVEN_MODEL', () => {
@@ -124,7 +126,7 @@ describe('shellQuote', () => {
       const file = join(dir, 'secrets.env')
       writeFileSync(
         file,
-        buildPayload({ ...input, havenApiKey: value, githubToken: value }).files[1]!.content,
+        buildPayload({ ...input, havenApiKey: value, github: { kind: 'token', token: value } }).files[1]!.content,
       )
       return execFileSync('bash', ['-c', `set -a; . "$0"; set +a; printf %s "$${name}"`, file], {
         encoding: 'utf8',

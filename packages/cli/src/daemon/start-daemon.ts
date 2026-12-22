@@ -417,6 +417,9 @@ export async function startDaemon(opts: StartDaemonOpts = {}): Promise<DaemonHan
           previews: config.previews !== undefined,
         })
         console.log('[fabrium] VM management API at /_fabrium/v1')
+        if (vmApi.githubApp) {
+          console.log(`[fabrium] GitHub App ${vmApi.githubApp.appId} for VMs at /_fabrium/v1/vm/github-token`)
+        }
       }
 
       // Bind 0.0.0.0 explicitly — @hono/node-server defaults to IPv6-only on

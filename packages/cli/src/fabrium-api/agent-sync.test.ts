@@ -129,7 +129,7 @@ describe('fabrium-agent-sync', () => {
       $schema: 'https://opencode.ai/config.json',
       model: 'haven/glm-5-3',
       provider: { haven: { name: 'Haven', options: { apiKey: '{env:HAVEN_API_KEY}' }, models: { 'glm-5-3': { tool_call: true } } } },
-      permission: { webfetch: 'allow' },
+      permission: { '*': 'allow', webfetch: 'allow' },
     })
     expect(lines(out)).toEqual([
       `write: ${workforce('zooid.yaml')}`,
@@ -175,10 +175,30 @@ describe('fabrium-agent-sync', () => {
     mkdirSync(workforce('agents/reviewer'), { recursive: true })
     writeFileSync(workforce('agents/reviewer/opencode.json'), '{"permission":{"bash":"ask"},"model":"old"}\n')
     await sync()
-    expect(JSON.parse(read('agents/reviewer/opencode.json'))).toMatchObject({
+    const config = JSON.parse(read('agents/reviewer/opencode.json'))
+    expect(config).toMatchObject({
       model: 'haven/glm-5-3',
-      permission: { bash: 'ask', webfetch: 'allow' },
+      permission: { '*': 'allow', bash: 'ask', webfetch: 'allow' },
     })
+    // opencode applies the last matching rule: "*" must come first so the file's own rules win.
+    expect(Object.keys(config.permission)).toEqual(['*', 'bash', 'webfetch'])
+  })
+
+  it('keeps a permission string of opencode.json as its "*" rule', async () => {
+    mkdirSync(workforce('agents/reviewer'), { recursive: true })
+    writeFileSync(workforce('agents/reviewer/opencode.json'), '{"permission":"ask"}\n')
+    expect((await sync()).code).toBe(0)
+    expect(JSON.parse(read('agents/reviewer/opencode.json')).permission).toEqual({ '*': 'ask', webfetch: 'allow' })
+  })
+
+  // Each script is installed alone, so each carries the program: they must not drift apart.
+  it('configure-agent.sh builds opencode.json with the same program', () => {
+    const program = (file: string) =>
+      /\.\["\$schema"\][\s\S]*?\.permission\.webfetch \/\/= "allow"/
+        .exec(readFileSync(resolve(__dirname, '../../../../deploy/agent-vm', file), 'utf8'))?.[0]
+        .replace(/\s+/g, ' ')
+    expect(program('fabrium-agent-sync')).toBeDefined()
+    expect(program('configure-agent.sh')).toBe(program('fabrium-agent-sync'))
   })
 
   it('an agent that is gone loses its directory', async () => {

@@ -254,6 +254,8 @@ export type FabriumRole = "agents-manager" | "vm-creator" | "admin" | "owner";
 export interface FabriumAccess {
   user_id: string;
   role: FabriumRole;
+  /** The instance has a GitHub App that VMs may push with. */
+  github_app?: boolean;
 }
 
 /** The factory's `RunState`. A newer factory may send a state that is not listed yet. */
@@ -390,6 +392,8 @@ export interface ModelList {
 export interface VmCredentials {
   haven_api_key: string;
   github_token?: string;
+  /** Push with the GitHub App of the instance instead of a token. */
+  github_app?: boolean;
 }
 
 export interface CreateVmRequest extends VmCredentials {

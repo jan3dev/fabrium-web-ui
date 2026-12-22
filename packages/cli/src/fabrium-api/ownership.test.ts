@@ -59,11 +59,12 @@ const writes = () => api.controlPlane.requests.filter((r) => r.method !== 'GET')
 describe('the vm-creator role', () => {
   it('is level 70 to 89 of the workforce space; 69 is an agents-manager', async () => {
     const res = await api.request('GET', '/access', { token: cara })
-    expect(await res.json()).toEqual({ user_id: CARA, role: 'vm-creator' })
+    expect(await res.json()).toEqual({ user_id: CARA, role: 'vm-creator', github_app: false })
     const dan = api.fake.openIdToken(DAN)
     expect(await (await api.request('GET', '/access', { token: dan })).json()).toEqual({
       user_id: DAN,
       role: 'agents-manager',
+      github_app: false,
     })
   })
 
