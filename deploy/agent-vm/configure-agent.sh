@@ -219,7 +219,7 @@ for f in "$HOME/.config/opencode/opencode.json" "$HOME/.config/opencode/opencode
 done
 
 # --- opencode.json --------------------------------------------------------------
-# This script owns model and provider.haven; other keys stay. deploy/README.md explains the limits.
+# This script owns model, provider.haven and permission["*"] (kept first); other keys stay. deploy/README.md explains the limits.
 # On a VM of the web UI, fabrium-agent-sync writes it with the same program.
 OPENCODE_JSON="$AGENT_DIR/opencode.json"
 if [ "$MANAGED" -eq 1 ]; then
@@ -241,8 +241,10 @@ else
         options: {apiKey: "{env:HAVEN_API_KEY}"},
         models: {($model): {name: ($model + " (Haven)"), tool_call: true, limit: {context: 64000, output: 16384}}}
       }
+    | .permission = ({"*": "allow"} + (.permission // {} | if type == "string" then {"*": .} else . end))
     | .permission.webfetch //= "allow"' <<<"$CURRENT")"
-  if [ "$(jq -cS . <<<"$NEW")" = "$(jq -cS . <<<"$CURRENT")" ]; then
+  # Key order matters: opencode applies the last matching permission rule.
+  if [ "$(jq -c . <<<"$NEW")" = "$CURRENT" ]; then
     log "$OPENCODE_JSON is up to date"
   else
     printf '%s\n' "$NEW" >"$OPENCODE_JSON.tmp"
