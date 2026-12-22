@@ -83,24 +83,7 @@ if [ -n "$FACTORY_REF" ]; then
   docker network inspect fabrium_default >/dev/null 2>&1 ||
     die "network fabrium_default not found: start this stack first (deploy/deploy.sh)"
 
-  # The run API token (deploy/README.md, Factory page): the clone's .env holds it, the daemon reads a copy.
-  sf_token="$(env_value "$FACTORY_DIR/.env" FACTORY_API_TOKEN)"
-  if [ -z "$sf_token" ]; then
-    sf_token="$(cat "$FACTORY_TOKEN_FILE" 2>/dev/null || true)"
-    [ -n "$sf_token" ] || sf_token="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-    log "factory: adding FACTORY_API_TOKEN to $FACTORY_DIR/.env"
-    sf_env="$(grep -Ev '^[[:space:]]*(export )?FACTORY_API_TOKEN=' "$FACTORY_DIR/.env" || true)"
-    # Redirecting into the file keeps its owner and mode.
-    printf '%s\nFACTORY_API_TOKEN=%s\n' "$sf_env" "$sf_token" >"$FACTORY_DIR/.env"
-  fi
-  printf '%s' "$sf_token" | LC_ALL=C grep -Eq '^[!-~]+$' ||
-    die "FACTORY_API_TOKEN in $FACTORY_DIR/.env must be printable ASCII without spaces"
-  SF_TOKEN_CHANGED=0
-  if [ "$(cat "$FACTORY_TOKEN_FILE" 2>/dev/null || true)" != "$sf_token" ]; then
-    mkdir -p "$ZOOID_HOME"
-    (umask 077 && printf '%s' "$sf_token" >"$FACTORY_TOKEN_FILE.tmp") && mv "$FACTORY_TOKEN_FILE.tmp" "$FACTORY_TOKEN_FILE"
-    SF_TOKEN_CHANGED=1
-  fi
+  sync_factory_token "$FACTORY_DIR/.env" "$FACTORY_TOKEN_FILE"
 
   if [ "$NO_PULL" -eq 0 ]; then
     log "factory: git fetch"

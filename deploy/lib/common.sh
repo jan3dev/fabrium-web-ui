@@ -82,6 +82,31 @@ env_value() {
   printf '%s' "$val"
 }
 
+# sync_factory_token <factory .env> <token file>: the run API token (deploy/README.md, Factory page).
+# The factory's .env holds FACTORY_API_TOKEN; when it is missing, reuse the daemon's copy or generate
+# one, and add it there. Write the daemon's copy (mode 600). Sets SF_TOKEN_CHANGED to 1 when the copy changed.
+# shellcheck disable=SC2034 # SF_TOKEN_CHANGED is read by deploy.sh
+sync_factory_token() {
+  local env_file="$1" token_file="$2" token rest
+  token="$(env_value "$env_file" FACTORY_API_TOKEN)"
+  if [ -z "$token" ]; then
+    token="$(cat "$token_file" 2>/dev/null || true)"
+    [ -n "$token" ] || token="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    log "factory: adding FACTORY_API_TOKEN to $env_file"
+    rest="$(grep -Ev '^[[:space:]]*(export )?FACTORY_API_TOKEN=' "$env_file" || true)"
+    # Redirecting into the file keeps its owner and mode.
+    printf '%s\nFACTORY_API_TOKEN=%s\n' "$rest" "$token" >"$env_file"
+  fi
+  printf '%s' "$token" | LC_ALL=C grep -Eq '^[!-~]+$' ||
+    die "FACTORY_API_TOKEN in $env_file must be printable ASCII without spaces"
+  SF_TOKEN_CHANGED=0
+  if [ "$(cat "$token_file" 2>/dev/null || true)" != "$token" ]; then
+    mkdir -p "$(dirname "$token_file")"
+    (umask 077 && printf '%s' "$token" >"$token_file.tmp") && mv "$token_file.tmp" "$token_file"
+    SF_TOKEN_CHANGED=1
+  fi
+}
+
 # require_env KEY...: die and list the names of unset or empty keys.
 require_env() {
   local k missing=""
