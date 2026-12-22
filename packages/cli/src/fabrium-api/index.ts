@@ -16,6 +16,7 @@ import {
   type CreateDeps,
 } from './create.js'
 import { ApiError, apiErrorHandler } from './errors.js'
+import { factoryRoutes } from './factory.js'
 import { createGithubApp } from './github-app.js'
 import { createLaunches } from './launches.js'
 import type { MatrixConn } from './matrix.js'
@@ -50,6 +51,7 @@ export interface FabriumApiDeps extends FabriumApiConfig {
   githubFetch?: typeof fetch
   now?: () => number
   controlPlaneTimeoutMs?: number
+  factoryTimeoutMs?: number
   matrixTimeoutMs?: number
   whoamiTimeoutMs?: number
   pollIntervalMs?: number
@@ -169,6 +171,7 @@ export function fabriumApi(deps: FabriumApiDeps): {
   }
   agentRoutes(app, agents)
   projectRoutes(app, agents)
+  factoryRoutes(app, { factory: deps.factory, fetch: deps.conn.fetch, timeoutMs: deps.factoryTimeoutMs })
 
   /** The commit that a new VM checks out. Without a full one, no VM can be made. */
   function zooidCommit(): string {

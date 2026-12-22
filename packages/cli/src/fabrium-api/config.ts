@@ -19,6 +19,15 @@ export interface FabriumApiConfig {
   zooidHome: string
   /** The GitHub App that VMs may push with, when it is configured. */
   githubApp?: GithubAppConfig
+  /** The software factory's run API. Unset: `GET /factory/runs` answers 404. */
+  factory?: FactoryConfig
+}
+
+export interface FactoryConfig {
+  /** Base URL of the software factory, without a trailing slash. */
+  url: string
+  /** Its `FACTORY_API_TOKEN`. It never leaves the daemon. */
+  token: string
 }
 
 // The rules of deploy/add-workstation.sh for --room.
@@ -74,19 +83,7 @@ export function loadFabriumApiConfig(
     }
   }
 
-  let key: string
-  try {
-    key = readFile(keyFile).trim()
-  } catch (err) {
-    throw new Error(`FABRIUM_CONTROL_PLANE_KEY_FILE: cannot read ${keyFile}: ${(err as Error).message}`)
-  }
-  if (!key) throw new Error(`FABRIUM_CONTROL_PLANE_KEY_FILE: ${keyFile} is empty`)
-  // A header takes printable ASCII only, and Node's error for a bad value quotes it: the key.
-  if (!KEY_RE.test(key)) {
-    throw new Error(
-      `FABRIUM_CONTROL_PLANE_KEY_FILE: ${keyFile} must hold the key only: printable ASCII, with no space and no line break`,
-    )
-  }
+  const key = readSecret(readFile, 'FABRIUM_CONTROL_PLANE_KEY_FILE', keyFile, 'key')
 
   // Only the default of GET /models now; the old start check stays, so a refused value stays refused.
   const havenModel = env.FABRIUM_HAVEN_MODEL?.trim() || undefined
@@ -103,5 +100,41 @@ export function loadFabriumApiConfig(
     homeserverUrl,
     zooidHome,
     ...(githubApp ? { githubApp } : {}),
+    factory: loadFactoryConfig(env, readFile),
   }
+}
+
+/** The factory's URL and token: both or neither. In a file, not in the environment, which the agents inherit. */
+function loadFactoryConfig(env: NodeJS.ProcessEnv, readFile: (path: string) => string): FactoryConfig | undefined {
+  const url = env.FABRIUM_FACTORY_URL
+  const tokenFile = env.FABRIUM_FACTORY_TOKEN_FILE
+  if (!url && !tokenFile) return undefined
+  if (!url) throw new Error('FABRIUM_FACTORY_TOKEN_FILE is set: FABRIUM_FACTORY_URL is needed too')
+  if (!tokenFile) throw new Error('FABRIUM_FACTORY_URL is set: FABRIUM_FACTORY_TOKEN_FILE is needed too')
+  // Plain http is fine: the factory is on the compose network of this host.
+  if (!/^https?:\/\/[^\s]+$/.test(url) || !URL.canParse(url)) {
+    throw new Error('FABRIUM_FACTORY_URL must be an http or https URL')
+  }
+  return {
+    url: url.replace(/\/+$/, ''),
+    token: readSecret(readFile, 'FABRIUM_FACTORY_TOKEN_FILE', tokenFile, 'token'),
+  }
+}
+
+/** The single-line secret in `path`. Messages name the variable and the path, never the secret. */
+function readSecret(readFile: (path: string) => string, name: string, path: string, what: string): string {
+  let secret: string
+  try {
+    secret = readFile(path).trim()
+  } catch (err) {
+    throw new Error(`${name}: cannot read ${path}: ${(err as Error).message}`)
+  }
+  if (!secret) throw new Error(`${name}: ${path} is empty`)
+  // A header takes printable ASCII only, and Node's error for a bad value quotes it: the secret.
+  if (!KEY_RE.test(secret)) {
+    throw new Error(
+      `${name}: ${path} must hold the ${what} only: printable ASCII, with no space and no line break`,
+    )
+  }
+  return secret
 }

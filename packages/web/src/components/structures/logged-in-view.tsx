@@ -23,7 +23,7 @@ import { useGlobalSearchEnabled } from "../../client/feature-flags";
 import { MatrixClientPeg } from "../../client/peg";
 import { DEFAULT_WORKFORCE_SPACE } from "../../client/runtime-config";
 import { useActiveSpaceId } from "../../hooks/use-active-space-id";
-import { useFabriumRole } from "../../hooks/use-fabrium-role";
+import { isFabriumAdmin, useFabriumRole } from "../../hooks/use-fabrium-role";
 import { useAppShortcuts } from "../../hooks/use-app-shortcuts";
 import { useJoinedSpaces } from "../../hooks/use-joined-spaces";
 import { markAllRead } from "../../hooks/use-mark-read";
@@ -108,9 +108,10 @@ export function LoggedInView({
   const roomMatch = useMatch("/room/:roomId");
   const roomId = roomMatch?.params.roomId ?? null;
   const role = useFabriumRole();
-  const canManageVms = role === "vm-creator" || role === "admin" || role === "owner";
+  const canManageVms = role === "vm-creator" || isFabriumAdmin(role);
   const vmPageOpen = useMatch("/vm") !== null;
   const agentsPageOpen = useMatch("/agents") !== null;
+  const factoryPageOpen = useMatch("/factory") !== null;
   useClearRoomNotifications(roomId);
   const [searchParams, setSearchParams] = useSearchParams();
   // One right pane at a time: an open thread wins over `?pane=`.
@@ -216,8 +217,8 @@ export function LoggedInView({
       scope={activeScope}
       onSelect={(next) => {
         setScope(next);
-        // Home and the workspaces are other destinations than the VM and Agents pages.
-        if (vmPageOpen || agentsPageOpen) navigate("/");
+        // Home and the workspaces are other destinations than the VM, Agents, and Factory pages.
+        if (vmPageOpen || agentsPageOpen || factoryPageOpen) navigate("/");
       }}
       vm={
         canManageVms
@@ -227,6 +228,11 @@ export function LoggedInView({
       agents={
         role !== null
           ? { active: agentsPageOpen, onSelect: () => navigate("/agents") }
+          : undefined
+      }
+      factory={
+        isFabriumAdmin(role)
+          ? { active: factoryPageOpen, onSelect: () => navigate("/factory") }
           : undefined
       }
     />

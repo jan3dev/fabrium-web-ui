@@ -72,8 +72,11 @@ function renderRail(
   onSelect = vi.fn(),
   vm?: RailProps["vm"],
   agents?: RailProps["agents"],
+  factory?: RailProps["factory"],
 ) {
-  render(<WorkspaceRail scope={scope} onSelect={onSelect} vm={vm} agents={agents} />);
+  render(
+    <WorkspaceRail scope={scope} onSelect={onSelect} vm={vm} agents={agents} factory={factory} />,
+  );
   return onSelect;
 }
 
@@ -184,6 +187,29 @@ describe("<WorkspaceRail>", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Agents" }));
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Factory below Agents, opens it on click, and makes no workspace current", async () => {
+    seed();
+    const open = vi.fn();
+    renderRail(
+      { kind: "home" },
+      vi.fn(),
+      { active: false, onSelect: vi.fn() },
+      { active: false, onSelect: vi.fn() },
+      { active: true, onSelect: open },
+    );
+    expect(railLabels().slice(0, 4)).toEqual(["Home", "VM", "Agents", "Factory"]);
+    expect(currentButtons()).toEqual(["Factory"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Factory" }));
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no Factory button unless the factory prop is set", () => {
+    seed();
+    renderRail({ kind: "home" }, vi.fn(), { active: false, onSelect: vi.fn() });
+    expect(screen.queryByRole("button", { name: "Factory" })).toBeNull();
   });
 
   it("shows Agents without VM", () => {

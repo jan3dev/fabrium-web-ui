@@ -71,6 +71,9 @@ services:
       - FABRIUM_GITHUB_APP_ID
       - FABRIUM_GITHUB_APP_KEY_FILE
       - FABRIUM_GITHUB_APP_INSTALLATION_ID
+      # The Factory page (see "Factory page" in deploy/README.md). Off without both; deploy.sh sets them.
+      - FABRIUM_FACTORY_URL
+      - FABRIUM_FACTORY_TOKEN_FILE
       - HOMESERVER_URL
       - ZOOID_HOME
       - ZOOID_NO_PREPULL

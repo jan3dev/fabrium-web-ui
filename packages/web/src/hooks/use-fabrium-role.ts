@@ -12,6 +12,9 @@ const RETRY_MS = [2_000, 5_000, 15_000, 30_000];
  */
 const isTransient = (e: unknown) => !(e instanceof FabriumApiError) || e.status >= 500;
 
+/** Workspace admins and owners: the daemon's `isAdmin`. */
+export const isFabriumAdmin = (role: FabriumRole | null) => role === "admin" || role === "owner";
+
 /**
  * The role of the user from `GET /access`; `null` until it answers, and after a final
  * "no" (403, 404, no API). A transient failure is retried a few times, then on each

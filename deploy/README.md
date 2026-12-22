@@ -7,7 +7,7 @@ Everything an instance runs comes from this repo as one Docker Compose project
 |---|---|---|
 | `tuwunel` | `ghcr.io/matrix-construct/tuwunel` pinned by digest | Matrix homeserver (chats, accounts, rooms). |
 | `zooid` | `fabrium-zooid:<git sha>`, built from `deploy/Dockerfile` | The daemon (`zooid start`). Starts one container per agent through the engine socket (podman's Docker-compatible socket on a box, Docker's on a laptop). |
-| `web` | `fabrium-web:<git sha>`, built from `deploy/Dockerfile` | Caddy serving `packages/web/dist`, `/config.json`, and proxying `/_matrix/*` to Tuwunel, `/_fabrium/*` to the daemon ([VM management](#vm-management-from-the-web-ui)), and `/_factory/*` to the software factory ([Software factory](#software-factory)), and the preview domain to the daemon when it is set ([Live app previews](#live-app-previews)). HTTPS is automatic for a public domain. |
+| `web` | `fabrium-web:<git sha>`, built from `deploy/Dockerfile` | Caddy serving `packages/web/dist`, `/config.json`, and proxying `/_matrix/*` to Tuwunel, `/_fabrium/*` to the daemon ([VM management](#vm-management-from-the-web-ui)), and the software factory's webhook and `/health` under `/_factory/` ([Software factory](#software-factory)), and the preview domain to the daemon when it is set ([Live app previews](#live-app-previews)). HTTPS is automatic for a public domain. |
 
 Per-instance state lives outside the repo, under `ZOOID_HOME` (default `~/zooid`):
 
@@ -922,10 +922,12 @@ permission prompts. To allow only some agents, use `previews: { agents: [<name>]
 The [software factory](https://github.com/emjshrx/fabrium-software-factory) receives the GitHub App webhooks of
 the agent factory. It is a separate compose project, not a service of this one. Its `compose.zooid.yaml` puts
 its `software-factory` container on this project's network, `fabrium_default`, and Caddy sends
-`https://<SITE_ADDRESS>/_factory/*` to it with the prefix stripped. The App webhook URL is
-`https://<SITE_ADDRESS>/_factory/v1/github/webhook`.
+`https://<SITE_ADDRESS>/_factory/health` and `https://<SITE_ADDRESS>/_factory/v1/github/webhook` to it with the
+prefix stripped. The App webhook URL is `https://<SITE_ADDRESS>/_factory/v1/github/webhook`. Any other path under
+`/_factory/` answers `404`: the run API is reachable only on `fabrium_default` and on the box at
+`http://127.0.0.1:8080`.
 
-The route answers `502` while the factory does not run; nothing else depends on it. The deploy steps are in
+The two routes answer `502` while the factory does not run; nothing else depends on them. The deploy steps are in
 `docs/tech/agent-factory/deploy-runbook.md` of the factory repo.
 
 To update the factory, build its image off the box and copy it to the home directory (runbook, step 5), then:
@@ -941,7 +943,8 @@ service is stopped, checks out the commit (detached), runs `up -d --no-build` wi
 `/health`, and checks that the container is on `fabrium_default`. The tag is the short sha of the commit; set
 `SF_TAG` when the build machine abbreviated it differently. `--no-pull` skips the fetch. The clone's `.env` and
 `github-app.pem` must exist (runbook, step 6), and this stack must be up, because the factory joins its network.
-Then run the runbook's Confirm steps 2 to 4 by hand.
+It also sets up the run API token for the [Factory page](#factory-page). Then run the runbook's Confirm steps 2 to
+4 by hand.
 
 Each successful deploy appends its commit and tag to `ZOOID_HOME/factory-deploy.log`; the last line there is the
 rollback target of the next deploy. If the backup fails, the script starts the previous service again and changes
@@ -951,3 +954,35 @@ and tag; restore the backup only if the runbook's Undo section says so.
 The compose project is always named `fabrium-software-factory`. With another `FACTORY_DIR`, add
 `-p fabrium-software-factory` to the runbook's `docker compose` commands, or they address another project and
 volume.
+
+### Factory page
+
+The Factory page of the web UI (`/factory`, in the rail for workspace admins and owners) shows the factory's runs,
+the queue, and the totals for a time range, overall and per repository. The daemon reads them from the factory's
+`GET /v1/factory/runs` with the factory's `FACTORY_API_TOKEN` and passes them on at `GET /_fabrium/v1/factory/runs`,
+so the token never reaches the browser. Other roles get `403`. The metric definitions are in the factory's
+[listener.md, "Run metrics"](https://github.com/jan3dev/fabrium-software-factory/blob/main/docs/tech/agent-factory/listener.md#run-metrics),
+and `FACTORY_MODEL_PRICES` in the factory sets the prices of the cost.
+
+The page needs the VM management API (see above). `deploy.sh` sets up the token itself:
+
+1. `deploy.sh --factory <commit>` takes `FACTORY_API_TOKEN` from the factory clone's `.env`. When it is missing or
+   empty, it generates a random one (or reuses the daemon's copy) and adds it to that `.env`. It writes the
+   daemon's copy to `ZOOID_HOME/factory-api-token` (mode 600).
+2. The next `deploy.sh` of this stack finds that file and turns the page on with `FABRIUM_FACTORY_URL` and
+   `FABRIUM_FACTORY_TOKEN_FILE` below. A changed token restarts the daemon, which reads it once at start.
+
+So on a box with the factory: `deploy.sh --factory <commit>`, then `deploy.sh`. Until both ran, the route answers
+`404` and the page says No access. To change the token, edit or remove `FACTORY_API_TOKEN` in the factory's `.env`
+and run both again.
+
+| Variable | Set in | Use |
+|---|---|---|
+| `FABRIUM_FACTORY_URL` | `deploy.sh`, or `.env` | Base URL of the factory as the daemon reaches it. `deploy.sh` uses `http://software-factory:8080`, where both are on `fabrium_default`. Plain `http` is fine here. |
+| `FABRIUM_FACTORY_TOKEN_FILE` | `deploy.sh`, or `.env` | Absolute path of a file that holds the factory's `FACTORY_API_TOKEN` and nothing else (mode 600). `deploy.sh` uses `ZOOID_HOME/factory-api-token`. The same rules as `FABRIUM_CONTROL_PLANE_KEY_FILE`: under `ZOOID_HOME` it needs no mount, printable ASCII only, read once at start. |
+
+Set either variable in `.env` only for a factory on another host; then `deploy.sh` leaves both alone, and you
+keep the token file in step with the factory yourself.
+
+When the factory is down, the page shows `factory unreachable`. When it refuses the token or has no
+`FACTORY_API_TOKEN`, the page says so: run `deploy.sh --factory <commit>` and then `deploy.sh` again.

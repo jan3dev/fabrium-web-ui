@@ -50,6 +50,7 @@ export {
   Download as DownloadIcon,
   Ellipsis as EllipsisIcon,
   ExternalLink as ExternalLinkIcon,
+  Factory as FactoryIcon,
   FileEdit as FileEditIcon,
   FileSearch as FileSearchIcon,
   FileText as FileTextIcon,

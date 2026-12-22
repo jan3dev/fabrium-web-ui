@@ -154,3 +154,47 @@ describe('loadFabriumApiConfig', () => {
     expect([empty?.havenModel, empty?.zooidCommit]).toEqual([undefined, undefined])
   })
 })
+
+describe('the factory settings', () => {
+  const factory = {
+    ...base,
+    FABRIUM_FACTORY_URL: 'http://software-factory:8080/',
+    FABRIUM_FACTORY_TOKEN_FILE: '/srv/zooid/factory-token',
+  }
+  const TOKEN = 'factory-token-0123456789'
+  const files = (token: string) =>
+    vi.fn((path: string) => (path === '/srv/zooid/factory-token' ? token : `${KEY}\n`))
+
+  it('are off when neither variable is set', () => {
+    expect(loadFabriumApiConfig(base, reader())?.factory).toBeUndefined()
+  })
+
+  it('read the URL, without a trailing slash, and the token from its file', () => {
+    expect(loadFabriumApiConfig(factory, files(`${TOKEN}\n`))?.factory).toEqual({
+      url: 'http://software-factory:8080',
+      token: TOKEN,
+    })
+  })
+
+  it.each([
+    ['only the URL is set', { FABRIUM_FACTORY_TOKEN_FILE: '' }, /FABRIUM_FACTORY_TOKEN_FILE/],
+    ['only the token file is set', { FABRIUM_FACTORY_URL: '' }, /FABRIUM_FACTORY_URL/],
+    ['the URL is not http or https', { FABRIUM_FACTORY_URL: 'ftp://factory' }, /FABRIUM_FACTORY_URL/],
+  ])('stop the daemon when %s', (_name, over, message) => {
+    expect(() => loadFabriumApiConfig({ ...factory, ...over }, files(TOKEN))).toThrow(message)
+  })
+
+  it.each([
+    ['is empty', ' \n'],
+    ['holds a space', 'SECRETVALUE other'],
+  ])('stop the daemon when the token file %s, naming the variable and never the token', (_name, content) => {
+    let message = ''
+    try {
+      loadFabriumApiConfig(factory, files(content))
+    } catch (err) {
+      message = (err as Error).message
+    }
+    expect(message).toMatch(/FABRIUM_FACTORY_TOKEN_FILE.*\/srv\/zooid\/factory-token/)
+    expect(message).not.toContain('SECRETVALUE')
+  })
+})

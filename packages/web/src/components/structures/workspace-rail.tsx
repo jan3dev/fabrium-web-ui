@@ -3,7 +3,7 @@ import { type Room } from "matrix-js-sdk";
 import type * as React from "react";
 import { useMemo } from "react";
 
-import { BotIcon, CircleCheckIcon, CpuIcon, HomeIcon } from "@/components/icons";
+import { BotIcon, CircleCheckIcon, CpuIcon, FactoryIcon, HomeIcon } from "@/components/icons";
 import { useRoomAvatarMxc } from "@/components/room-avatar";
 import {
   ContextMenu,
@@ -180,6 +180,12 @@ function WorkspaceButton({
   );
 }
 
+/** A page button of the rail (VM, Agents, Factory). */
+interface RailPage {
+  active: boolean;
+  onSelect: () => void;
+}
+
 /**
  * Vertical rail of workspaces on the far left: Home (every room) plus one
  * button per top-level space. Shows a mention badge or unread dot per
@@ -190,19 +196,22 @@ export function WorkspaceRail({
   onSelect,
   vm,
   agents,
+  factory,
   className,
 }: {
   scope: Scope;
   onSelect: (scope: Scope) => void;
   /** The VM button, below Home, for VM managers only. While `active`, no workspace is current. */
-  vm?: { active: boolean; onSelect: () => void };
+  vm?: RailPage;
   /** The Agents button, below VM, for every Fabrium role. While `active`, no workspace is current. */
-  agents?: { active: boolean; onSelect: () => void };
+  agents?: RailPage;
+  /** The Factory button, below Agents, for admins and owners. While `active`, no workspace is current. */
+  factory?: RailPage;
   className?: string;
 }) {
   const workspaces = useWorkspaces();
   const roomsLoaded = useRoomsLoaded();
-  const scopeCurrent = !vm?.active && !agents?.active;
+  const scopeCurrent = !vm?.active && !agents?.active && !factory?.active;
 
   return (
     <nav
@@ -227,6 +236,11 @@ export function WorkspaceRail({
       {agents ? (
         <RailButton label="Agents" isActive={agents.active} onSelect={agents.onSelect}>
           <BotIcon aria-hidden />
+        </RailButton>
+      ) : null}
+      {factory ? (
+        <RailButton label="Factory" isActive={factory.active} onSelect={factory.onSelect}>
+          <FactoryIcon aria-hidden />
         </RailButton>
       ) : null}
       {workspaces.length > 0 || !roomsLoaded ? (

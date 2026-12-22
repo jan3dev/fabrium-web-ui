@@ -13,9 +13,15 @@
 	}
 
 	# The software factory (GitHub App webhooks), a separate compose project on the
-	# fabrium_default network. Answers 502 while it does not run.
-	handle_path /_factory/* {
+	# fabrium_default network. Answers 502 while it does not run. Only the webhook and
+	# /health are public: the run API stays on the compose network, for the daemon.
+	@factory_public path /_factory/health /_factory/v1/github/webhook
+	handle @factory_public {
+		uri strip_prefix /_factory
 		reverse_proxy software-factory:8080
+	}
+	handle /_factory/* {
+		respond 404
 	}
 
 	handle /_matrix/* {

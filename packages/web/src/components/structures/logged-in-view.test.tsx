@@ -541,6 +541,43 @@ describe("<LoggedInView /> VM and Agents buttons", () => {
     expect(currentInRail()).toEqual(["Home"]);
   });
 
+  it.each([
+    ["admin", true],
+    ["owner", true],
+    ["vm-creator", false],
+    ["agents-manager", false],
+  ])("shows Factory to the role %s: %s", async (role, shown) => {
+    grantAccess(role);
+    render(<App config={{ homeserverUrl: HS }} />);
+    await screen.findByRole("button", { name: "Agents" });
+    expect(screen.queryByRole("button", { name: "Factory" }) !== null).toBe(shown);
+  });
+
+  it("opens the Factory page, marks only Factory current, and Home leaves the page", async () => {
+    grantAccess();
+    mswServer.use(
+      http.get("/_fabrium/v1/factory/runs", () =>
+        HttpResponse.json({ runs: [], queue: [], summary: { total: {
+          finished: 0, merged: 0, blocked: 0, runs_without_usage: 0, merge_rate: null, cost_usd: 0,
+          cost_per_merged_pr_usd: null, avg_time_to_merge_s: null, avg_ci_attempts: null,
+          avg_review_attempts: null,
+        }, repos: {} } }),
+      ),
+    );
+    const user = userEvent.setup();
+    render(<App config={{ homeserverUrl: HS }} />);
+
+    await user.click(await screen.findByRole("button", { name: "Factory" }));
+    expect(await screen.findByRole("heading", { name: "Factory" })).toBeInTheDocument();
+    expect(currentInRail()).toEqual(["Factory"]);
+
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Factory" })).toBeNull(),
+    );
+    expect(currentInRail()).toEqual(["Home"]);
+  });
+
   it("shows Agents and no VM to an agents-manager", async () => {
     grantAccess("agents-manager");
     render(<App config={{ homeserverUrl: HS }} />);
