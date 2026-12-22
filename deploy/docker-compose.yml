@@ -67,7 +67,7 @@ services:
       - FABRIUM_CONTROL_PLANE_KEY_FILE
       - FABRIUM_HAVEN_MODEL
       - FABRIUM_VM_ROOMS
-      # The Factory page (see "Factory page" in deploy/README.md). Off without both.
+      # The Factory page (see "Factory page" in deploy/README.md). Off without both; deploy.sh sets them.
       - FABRIUM_FACTORY_URL
       - FABRIUM_FACTORY_TOKEN_FILE
       - HOMESERVER_URL

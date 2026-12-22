@@ -4,7 +4,9 @@
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ZOOID_HOME="${ZOOID_HOME:-$HOME/zooid}"
-export REPO_DIR ZOOID_HOME
+# The daemon's copy of the factory's FACTORY_API_TOKEN, written by deploy.sh --factory.
+FACTORY_TOKEN_FILE="$ZOOID_HOME/factory-api-token"
+export REPO_DIR ZOOID_HOME FACTORY_TOKEN_FILE
 
 log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 warn() { printf '[%s] WARN: %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
@@ -64,6 +66,20 @@ load_env() {
     esac
     export "$key=$val"
   done <"$file"
+}
+
+# env_value <file> <key>: the last value of KEY in an env file, quotes removed as load_env does; empty if unset.
+env_value() {
+  local val
+  val="$(grep -E "^[[:space:]]*(export )?$2=" "$1" | tail -n 1 || true)"
+  val="${val%$'\r'}"
+  val="${val#*=}"
+  case "$val" in
+    \"*\") val="${val#\"}"; val="${val%\"}" ;;
+    \'*\') val="${val#\'}"; val="${val%\'}" ;;
+    *) val="${val%% #*}"; val="${val%"${val##*[![:space:]]}"}" ;;
+  esac
+  printf '%s' "$val"
 }
 
 # require_env KEY...: die and list the names of unset or empty keys.

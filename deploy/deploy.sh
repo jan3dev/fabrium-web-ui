@@ -83,6 +83,25 @@ if [ -n "$FACTORY_REF" ]; then
   docker network inspect fabrium_default >/dev/null 2>&1 ||
     die "network fabrium_default not found: start this stack first (deploy/deploy.sh)"
 
+  # The run API token (deploy/README.md, Factory page): the clone's .env holds it, the daemon reads a copy.
+  sf_token="$(env_value "$FACTORY_DIR/.env" FACTORY_API_TOKEN)"
+  if [ -z "$sf_token" ]; then
+    sf_token="$(cat "$FACTORY_TOKEN_FILE" 2>/dev/null || true)"
+    [ -n "$sf_token" ] || sf_token="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    log "factory: adding FACTORY_API_TOKEN to $FACTORY_DIR/.env"
+    sf_env="$(grep -Ev '^[[:space:]]*(export )?FACTORY_API_TOKEN=' "$FACTORY_DIR/.env" || true)"
+    # Redirecting into the file keeps its owner and mode.
+    printf '%s\nFACTORY_API_TOKEN=%s\n' "$sf_env" "$sf_token" >"$FACTORY_DIR/.env"
+  fi
+  printf '%s' "$sf_token" | LC_ALL=C grep -Eq '^[!-~]+$' ||
+    die "FACTORY_API_TOKEN in $FACTORY_DIR/.env must be printable ASCII without spaces"
+  SF_TOKEN_CHANGED=0
+  if [ "$(cat "$FACTORY_TOKEN_FILE" 2>/dev/null || true)" != "$sf_token" ]; then
+    mkdir -p "$ZOOID_HOME"
+    (umask 077 && printf '%s' "$sf_token" >"$FACTORY_TOKEN_FILE.tmp") && mv "$FACTORY_TOKEN_FILE.tmp" "$FACTORY_TOKEN_FILE"
+    SF_TOKEN_CHANGED=1
+  fi
+
   if [ "$NO_PULL" -eq 0 ]; then
     log "factory: git fetch"
     git -C "$FACTORY_DIR" fetch --prune origin
@@ -162,6 +181,8 @@ if [ -n "$FACTORY_REF" ]; then
   printf '%s sha=%s tag=%s ok\n' "$(date -u +%FT%TZ)" "$SF_COMMIT" "$SF_TAG" >>"$SF_LOG"
   log "factory deploy ok: ${SF_PREV_TAG:-not deployed} -> $SF_TAG${SF_BACKUP:+ (backup \$HOME/$SF_BACKUP)}"
   log "factory: check the public route and the webhook (factory runbook, Confirm, steps 2 to 4)"
+  [ "$SF_TOKEN_CHANGED" -eq 0 ] ||
+    log "factory: the run API token is new; deploy this stack (deploy/deploy.sh) so the daemon reads it for the Factory page"
   exit 0
 fi
 
@@ -181,6 +202,13 @@ else
 fi
 require_env SERVER_NAME SITE_ADDRESS HOMESERVER_URL MATRIX_AS_TOKEN MATRIX_HS_TOKEN
 export SERVER_NAME SITE_ADDRESS HOMESERVER_URL MATRIX_AS_TOKEN MATRIX_HS_TOKEN
+
+# The Factory page (deploy/README.md, Factory page): on once deploy.sh --factory wrote the token,
+# unless .env sets the factory variables itself.
+if [ -z "${FABRIUM_FACTORY_URL:-}${FABRIUM_FACTORY_TOKEN_FILE:-}" ] && [ -s "$FACTORY_TOKEN_FILE" ]; then
+  export FABRIUM_FACTORY_URL=http://software-factory:8080
+  export FABRIUM_FACTORY_TOKEN_FILE="$FACTORY_TOKEN_FILE"
+fi
 
 # Values go into TOML, YAML and JSON unescaped: allow only safe characters,
 # and refuse the placeholders of .env.example.
@@ -429,7 +457,7 @@ rm -rf "$ZOOID_HOME/app/context-mcp.old"
 # --- 7. start and wait ----------------------------------------------------
 # A bind-mounted file does not make compose recreate a container, but a label
 # does: hash what each service reads at start, so only the affected one restarts.
-CONFIG_HASH_ZOOID="$(cat "$YAML" "$REG" | shasum -a 256 | cut -c1-12)"
+CONFIG_HASH_ZOOID="$(cat "$YAML" "$REG" ${FABRIUM_FACTORY_TOKEN_FILE:+"$FABRIUM_FACTORY_TOKEN_FILE"} | shasum -a 256 | cut -c1-12)"
 CONFIG_HASH_TUWUNEL="$(cat "$ZOOID_HOME/data/matrix/config/tuwunel.toml" "$REG" | shasum -a 256 | cut -c1-12)"
 export CONFIG_HASH_ZOOID CONFIG_HASH_TUWUNEL
 log "starting stack (config hashes zooid=$CONFIG_HASH_ZOOID tuwunel=$CONFIG_HASH_TUWUNEL)"
