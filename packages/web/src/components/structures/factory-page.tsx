@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getFactoryRuns, isNoAccess } from "../../client/fabrium-api";
+import { FabriumApiError, getFactoryRuns } from "../../client/fabrium-api";
 import type { FactoryRuns } from "../../model/types";
-import { type FactoryRange, FactoryView, RANGE_DAYS } from "./factory-view";
+import { type FactoryRange, type FactoryUnavailable, FactoryView, RANGE_DAYS } from "./factory-view";
 
 const DAY_S = 86_400;
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The daemon checks the role first: 403 is a low role, 404 a daemon without a factory configured. */
+function unavailableOf(e: unknown): FactoryUnavailable | null {
+  if (!(e instanceof FabriumApiError)) return null;
+  if (e.status === 403) return "no-access";
+  if (e.status === 404) return "not-connected";
+  return null;
+}
 
 /** `since` of a range, in Unix seconds; `undefined` for all time. */
 function sinceOf(range: FactoryRange): number | undefined {
@@ -42,7 +50,7 @@ export function FactoryRoute() {
     <FactoryView
       data={data}
       error={error ? messageOf(error) : null}
-      noAccess={isNoAccess(error)}
+      unavailable={unavailableOf(error)}
       range={range}
       onRangeChange={(next) => {
         // SegmentedControl also reports the selected option; the effect would not re-run.

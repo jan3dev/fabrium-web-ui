@@ -180,6 +180,12 @@ function WorkspaceButton({
   );
 }
 
+/** A page button of the rail (VM, Agents, Factory). */
+interface RailPage {
+  active: boolean;
+  onSelect: () => void;
+}
+
 /**
  * Vertical rail of workspaces on the far left: Home (every room) plus one
  * button per top-level space. Shows a mention badge or unread dot per
@@ -196,11 +202,11 @@ export function WorkspaceRail({
   scope: Scope;
   onSelect: (scope: Scope) => void;
   /** The VM button, below Home, for VM managers only. While `active`, no workspace is current. */
-  vm?: { active: boolean; onSelect: () => void };
+  vm?: RailPage;
   /** The Agents button, below VM, for every Fabrium role. While `active`, no workspace is current. */
-  agents?: { active: boolean; onSelect: () => void };
+  agents?: RailPage;
   /** The Factory button, below Agents, for admins and owners. While `active`, no workspace is current. */
-  factory?: { active: boolean; onSelect: () => void };
+  factory?: RailPage;
   className?: string;
 }) {
   const workspaces = useWorkspaces();

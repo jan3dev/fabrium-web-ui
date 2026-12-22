@@ -267,16 +267,21 @@ describe("<FactoryRoute> gaps in the cost", () => {
 });
 
 describe("<FactoryRoute> without data", () => {
-  it.each([403, 404])("shows No access on a %i, without a range control", async (status) => {
-    serve(() => HttpResponse.json({ error: "forbidden" }, { status }));
+  it("shows No access on a 403, without a range control", async () => {
+    serve(() => HttpResponse.json({ error: "forbidden" }, { status: 403 }));
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "No access" })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Only workspace admins and owners can see the factory. If you are one, the factory may not be connected to this workspace.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Only workspace admins and owners can see the factory.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "30 days" })).toBeNull();
+  });
+
+  it("says the factory is not connected on a 404, without a range control", async () => {
+    serve(() => HttpResponse.json({ error: "the factory is not configured" }, { status: 404 }));
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Factory not connected" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "No access" })).toBeNull();
     expect(screen.queryByRole("button", { name: "30 days" })).toBeNull();
   });
 
