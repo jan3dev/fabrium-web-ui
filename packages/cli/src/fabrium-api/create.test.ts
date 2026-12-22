@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentRecord } from './agent-records.js'
@@ -236,6 +237,53 @@ describe('secrets that the VM script refuses', () => {
       }
     },
   )
+})
+
+// The VM runs the script with the secrets of buildPayload in its environment and set -u: this runs its variables part.
+describe('the GitHub mode of the VM script', () => {
+  const script = readFileSync(
+    new URL('../../../../deploy/agent-vm/configure-agent.sh', import.meta.url),
+    'utf8',
+  )
+  const fileValue = /\nfile_value\(\) \{\n[\s\S]*?\n\}\n/.exec(script)?.[0]
+  const variables = /\n# --- Variables -+\n[\s\S]*?\nfor key in \$VARS; do\n[\s\S]*?\ndone\n/.exec(script)?.[0]
+  const run = (env: Record<string, string>, secrets = '') => {
+    const dir = mkdtempSync(join(tmpdir(), 'configure-agent-'))
+    try {
+      writeFileSync(join(dir, 'secrets.env'), secrets)
+      return execFileSync(
+        'bash',
+        [
+          '-c',
+          `set -euo pipefail\ndie() { printf 'DIE %s' "$*"; exit 0; }\n` +
+            `VARS="HAVEN_API_KEY HAVEN_MODEL GH_TOKEN FABRIUM_GITHUB_APP GIT_USER_NAME GIT_USER_EMAIL"\n` +
+            `SECRETS_FILE="${join(dir, 'secrets.env')}"\n${fileValue}${variables}` +
+            `printf 'app=%s token=%s' "$FABRIUM_GITHUB_APP" "$GH_TOKEN"`,
+        ],
+        { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } },
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it('finds the parts in the script', () => {
+    expect(fileValue).toBeDefined()
+    expect(variables).toBeDefined()
+  })
+
+  it('takes the App mode from the environment of an App VM, with no GH_TOKEN', () => {
+    expect(run({ HAVEN_API_KEY: 'hvn1_x', FABRIUM_GITHUB_APP: '1' })).toBe('app=1 token=')
+  })
+
+  it('takes either mode from secrets.env', () => {
+    expect(run({}, "HAVEN_API_KEY='hvn1_x'\nFABRIUM_GITHUB_APP='1'\n")).toBe('app=1 token=')
+    expect(run({}, "HAVEN_API_KEY='hvn1_x'\nGH_TOKEN='ghp_x'\n")).toBe('app= token=ghp_x')
+  })
+
+  it('refuses a token and the App together', () => {
+    expect(run({ FABRIUM_GITHUB_APP: '1', GH_TOKEN: 'ghp_x' })).toMatch(/^DIE GH_TOKEN and FABRIUM_GITHUB_APP=1/)
+  })
 })
 
 describe('a VM for an agent', () => {

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { loadGithubAppConfig, type GithubAppConfig } from './github-app.js'
 import { secretProblem } from './payload.js'
 
 export interface FabriumApiConfig {
@@ -16,6 +17,8 @@ export interface FabriumApiConfig {
   homeserverUrl: string
   /** The instance directory: it holds `workstations/` and the tuwunel registrations. */
   zooidHome: string
+  /** The GitHub App that VMs may push with, when it is configured. */
+  githubApp?: GithubAppConfig
 }
 
 // The rules of deploy/add-workstation.sh for --room.
@@ -89,6 +92,7 @@ export function loadFabriumApiConfig(
   const havenModel = env.FABRIUM_HAVEN_MODEL?.trim() || undefined
   const modelProblem = havenModel && secretProblem(havenModel, 'FABRIUM_HAVEN_MODEL')
   if (modelProblem) throw new Error(modelProblem)
+  const githubApp = loadGithubAppConfig(env, readFile)
 
   return {
     controlPlaneUrl: url.replace(/\/+$/, ''),
@@ -98,5 +102,6 @@ export function loadFabriumApiConfig(
     zooidCommit: env.ZOOID_COMMIT?.trim() || undefined,
     homeserverUrl,
     zooidHome,
+    ...(githubApp ? { githubApp } : {}),
   }
 }

@@ -1,0 +1,8 @@
+#!/bin/sh
+# fabrium: gh with a GitHub App token. configure-agent.sh installs this as /usr/local/bin/gh on a VM made with
+# "GitHub App", ahead of the real gh in /usr/bin. A GH_TOKEN set by the caller still wins.
+if [ -z "${GH_TOKEN:-}" ]; then
+  GH_TOKEN="$(/usr/local/bin/fabrium-github-token)" || exit 1
+  export GH_TOKEN
+fi
+exec /usr/bin/gh "$@"

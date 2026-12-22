@@ -95,6 +95,31 @@ describe("<UpdateCredentialsDialog>", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
+  it("offers no choice of GitHub access without an App", () => {
+    setup();
+    expect(screen.queryByLabelText("GitHub access")).toBeNull();
+  });
+
+  it("sends github_app and no token when the App is chosen", async () => {
+    const { user, onSubmit } = setup({ offerGithubApp: true });
+    expect(field("GitHub access")).toHaveValue("token");
+    await user.type(field("Haven API key"), "hk-1");
+    await user.type(field("GitHub token"), "gh-1");
+    await user.selectOptions(field("GitHub access"), "app");
+    expect(screen.queryByLabelText("GitHub token")).toBeNull();
+    await user.click(replace());
+    expect(onSubmit.mock.calls).toStrictEqual([[{ haven_api_key: "hk-1", github_app: true }]]);
+  });
+
+  it("sends no GitHub credential when No GitHub access is chosen", async () => {
+    const { user, onSubmit } = setup({ offerGithubApp: true });
+    await user.type(field("Haven API key"), "hk-1");
+    await user.type(field("GitHub token"), "gh-1");
+    await user.selectOptions(field("GitHub access"), "none");
+    await user.click(replace());
+    expect(onSubmit.mock.calls).toStrictEqual([[{ haven_api_key: "hk-1" }]]);
+  });
+
   it("shows the error of a failed request and stays open", async () => {
     const onSubmit = vi
       .fn<(creds: VmCredentials) => Promise<void>>()
