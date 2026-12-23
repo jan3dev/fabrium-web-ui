@@ -16,7 +16,7 @@
     "verbatimModuleSyntax": false,
     "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] },
-    "types": ["vitest/globals", "@testing-library/jest-dom"]
+    "types": ["node", "vitest/globals", "@testing-library/jest-dom"]
   },
   "include": ["src", "test"]
 }
