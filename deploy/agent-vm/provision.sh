@@ -120,8 +120,8 @@ UNIT_FILE="$UNIT_DIR/fabrium-agent.service"
 SERVICE_PATH="$(systemctl --user show-environment | sed -n 's/^PATH=//p')"
 [ -n "$SERVICE_PATH" ] || die "cannot read PATH from the systemd user instance"
 for path in "$PATH" "$SERVICE_PATH"; do
-  PATH="$path" node -v 2>/dev/null | grep -q '^v22\.' ||
-    die "the first node in PATH=$path is not v22; remove the other Node: $(PATH="$path" which -a node | tr '\n' ' ')"
+  PATH="$path" node -v 2>/dev/null | grep -q '^v24\.' ||
+    die "the first node in PATH=$path is not v24; remove the other Node: $(PATH="$path" which -a node | tr '\n' ' ')"
 done
 [ "$(pnpm -v 2>/dev/null || true)" = "$PNPM_VERSION" ] ||
   die "the first pnpm in PATH is not $PNPM_VERSION: $(which -a pnpm | tr '\n' ' ')"

@@ -300,7 +300,7 @@ The code is in this repo (`packages/cli`, `packages/context-mcp`, `packages/tran
 - [x] M2: `kind` in the tool, the supervisor (`CI=1` for Expo), the tunnel state and the event. Tool text for Expo: the command, no `--tunnel`/`--lan`, the Expo Go SDK limit.
 - [x] M2: Reconnect with backoff after sleep, NAT drops and central restarts (heartbeat, §4.3).
 - [x] M2: `deploy/agent-vm/zooid.yaml.example`: add the `previews:` block. `add-workstation.sh` and the VM API create flow write it (`true` when the central box has `PREVIEW_DOMAIN`).
-- [ ] M2: VM image (`prepare-image.sh`): no change for JavaScript apps (Node 22, pnpm and Docker are already there). Decide whether to add Python and venv (D7).
+- [ ] M2: VM image (`prepare-image.sh`): no change for JavaScript apps (Node 24, pnpm and Docker are already there). Decide whether to add Python and venv (D7).
 - [ ] M2: No inbound ports on the VM. Check that the security group stays SSH-only.
 
 ## 10. Open decisions
