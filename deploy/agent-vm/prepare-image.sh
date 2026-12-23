@@ -12,7 +12,7 @@ ZOOID_HOME="${ZOOID_HOME:-$HOME/zooid}"
 REPO_URL="https://github.com/jan3dev/fabrium-web-ui.git"
 INSTALL_DOCKER=1
 NODE_VERSION=22.24.0 # same as deploy/Dockerfile
-PNPM_VERSION=12.9.1 # same as deploy/Dockerfile and provision.sh
+PNPM_VERSION=12.30.1 # same as deploy/Dockerfile and provision.sh
 OPENCODE_DOCKERFILE="packages/runtime-docker/docker/agent-opencode/Dockerfile"
 # Render tools for exports the agent makes (DESIGN_MODES_SPEC.md §6.9). Each pin passed
 # package-vetting; agent-images:check does not track these, bump them by hand after vetting.

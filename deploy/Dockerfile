@@ -9,7 +9,7 @@ ARG PREVIEW_DNS_PROVIDER=
 FROM node:22.24.0-slim AS build
 ENV NODE_OPTIONS=--max-old-space-size=3072 \
     CI=true
-RUN npm i -g pnpm@12.9.1
+RUN npm i -g pnpm@12.30.1
 WORKDIR /src
 # `pnpm fetch` needs only the lockfile, so the download layer survives source edits.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
