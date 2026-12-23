@@ -8,7 +8,7 @@ set -euo pipefail
 REPO_DIR="$HOME/fabrium-web-ui"
 REF=""
 ZOOID_HOME="${ZOOID_HOME:-$HOME/zooid}"
-PNPM_VERSION=12.9.1 # same as deploy/Dockerfile and prepare-image.sh
+PNPM_VERSION=12.30.1 # same as deploy/Dockerfile and prepare-image.sh
 
 usage() {
   cat <<USAGE
