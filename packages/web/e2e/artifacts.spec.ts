@@ -1422,3 +1422,202 @@ test("a motion artifact plays its scenes; a scrub shows the second exactly, and 
   await expect(time).toContainText("/ 0:07.0");
   await expect(panel.getByTestId("artifact-versions")).toHaveText(/v1 of 1/);
 });
+
+const DOCUMENT = `# Launch plan
+
+We ship in March.
+
+| Phase | Owner |
+|---|---|
+| Beta | Ana |
+
+${"Filler text for the scroll.\n\n".repeat(40)}## Next steps
+
+Book the venue.
+
+${"More filler text.\n\n".repeat(40)}`;
+
+test("a document: contents, a link to a section, comments on selected text, and edits in place", async ({
+  page,
+  human,
+  daemon,
+}) => {
+  const { roomId, artifact, open } = await openThread({ page, human, daemon });
+  await artifact({ identifier: "plan", type: "markdown", title: "Launch plan", body: DOCUMENT });
+  await open();
+  await page.getByTestId("artifact-card").click();
+  const panel = page.getByTestId("artifact-panel");
+  const doc = panel.getByTestId("artifact-markdown");
+  await expect(doc.getByRole("heading", { name: "Launch plan" })).toBeVisible();
+
+  // The contents: bars that open into a list on hover; a click scrolls and puts the section in the address.
+  const toc = panel.getByTestId("document-toc");
+  const next = doc.getByRole("heading", { name: "Next steps" });
+  await expect(next).not.toBeInViewport();
+  await expect(toc.getByRole("link")).toHaveCount(0);
+  await toc.hover();
+  await expect(toc.getByRole("link")).toHaveText(["Launch plan", "Next steps"]);
+  await toc.getByRole("link", { name: "Next steps" }).click();
+  await expect(next).toBeInViewport();
+  await expect(page).toHaveURL(/[?&]section=next-steps/);
+  await page.reload();
+  await expect(next).toBeInViewport();
+  await next.hover();
+  await expect(doc.getByRole("button", { name: "Copy link to this section" })).toBeVisible();
+
+  // Nothing was saved by opening, scrolling or pointing.
+  const comment = async (note: string, toFabrium: boolean) => {
+    await doc.getByText("Book the venue.").dblclick({ position: { x: 5, y: 8 } });
+    await expect(doc.getByTestId("selection-toolbar")).toBeVisible();
+    await doc.getByTestId("selection-toolbar").getByRole("button", { name: "Comment" }).click();
+    const form = page.getByTestId("comment-popover");
+    await expect(form).toContainText("Book");
+    await form.getByRole("textbox", { name: "Comment" }).fill(note);
+    if (toFabrium) await form.getByRole("checkbox", { name: "Send to Fabrium" }).check();
+    await form.getByRole("button", { name: "Comment" }).click();
+    await expect(form).toHaveCount(0);
+    return daemon.waitForMessage(
+      roomId,
+      (e) => e.sender === human.userId && String((e.content as { body?: string }).body).includes(note),
+    );
+  };
+  const { user_id: agent } = await daemon.agentClient.whoami();
+  const quiet = (await comment("which venue?", false)).content as Record<string, unknown>;
+  expect(quiet["dev.fabrium.quiet"]).toBe(true);
+  expect(quiet["m.mentions"]).toBeUndefined();
+  const sent = (await comment("add a date", true)).content as Record<string, unknown>;
+  expect(sent["dev.fabrium.quiet"]).toBeUndefined();
+  expect(sent["m.mentions"]).toEqual({ user_ids: [agent] });
+  expect(sent.body).toContain('Text (section "Next steps"):');
+  await expect(panel.getByTestId("artifact-comment-count")).toHaveText("2");
+
+  // Edits autosave; the table the editor cannot edit is saved as it was.
+  await doc.getByText("We ship in March.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" **Really**");
+  await expect(doc.locator("strong", { hasText: "Really" })).toBeVisible();
+  const save = await daemon.waitForMessage(
+    roomId,
+    (e) => e.sender === human.userId && e.type === "dev.fabrium.artifact.version",
+  );
+  const body = (save.content as { body: string }).body;
+  expect(body).toContain("We ship in March. **Really**");
+  expect(body).toContain("| Phase | Owner |\n|---|---|\n| Beta | Ana |");
+
+  // A request in the bar goes to the agent.
+  await panel.getByRole("textbox", { name: "Ask Fabrium" }).fill("make it shorter");
+  await panel.getByRole("textbox", { name: "Ask Fabrium" }).press("Enter");
+  const request = await daemon.waitForMessage(
+    roomId,
+    (e) => String((e.content as { body?: string }).body) === "For the document `plan`: make it shorter",
+  );
+  expect((request.content as Record<string, unknown>)["m.mentions"]).toEqual({ user_ids: [agent] });
+});
+
+test("New document opens blank, keeps a draft, applies Markdown, and saves to the room without waking an agent", async ({
+  page,
+  human,
+  daemon,
+}) => {
+  const { roomId, artifact } = await openThread({ page, human, daemon });
+  await artifact({ identifier: "pricing-card", type: "html", title: "Pricing card", body: HTML });
+  await page.getByRole("link", { name: "Artifacts" }).click();
+  await expect(page.getByTestId("artifact-tile")).toHaveCount(1);
+  await page.getByRole("button", { name: "New document" }).click();
+  const text = page.getByRole("textbox", { name: "Document text" });
+  await expect(text.locator("h1")).toHaveAttribute("data-placeholder", "Title");
+  await expect(text.locator("p").first()).toHaveAttribute("data-placeholder", /Write here/);
+  await expect(page.getByRole("button", { name: "Save to room" })).toBeDisabled();
+
+  await expect(text).toBeFocused();
+  await page.keyboard.type("Team notes");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("## Goals");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("- first");
+  await expect(text.getByRole("heading", { name: "Goals", level: 2 })).toBeVisible();
+  await expect(text.getByRole("listitem")).toHaveText("first");
+  await page.reload();
+  await expect(text.getByRole("heading", { name: "Team notes", level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: "Save to room" }).click();
+  await expect(page).toHaveURL(/[?&]artifact=team-notes/);
+  await expect(page.getByTestId("artifact-panel").getByRole("listitem").filter({ hasText: "first" })).toBeVisible();
+  const root = await daemon.waitForMessage(
+    roomId,
+    (e) => (e.content as { body?: string }).body === "Document: Team notes",
+  );
+  expect((root.content as Record<string, unknown>)["dev.fabrium.quiet"]).toBe(true);
+  const saved = await daemon.waitForMessage(
+    roomId,
+    (e) => e.sender === human.userId && e.type === "dev.fabrium.artifact.version",
+  );
+  expect(saved.content).toMatchObject({ type: "markdown", title: "Team notes", body: "# Team notes\n\n## Goals\n\n- first" });
+});
+
+test("a comment tags a person, who gets a mention with the comment first; Share copies the link and invites", async ({
+  page,
+  context,
+  human,
+  daemon,
+}) => {
+  const { roomId, artifact, open } = await openThread({ page, human, daemon });
+  // A second person in the room.
+  const username = `ana_${randomUUID().slice(0, 8)}`;
+  const registered = await fetch(`${HS_URL}/_matrix/client/v3/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ auth: { type: "m.login.dummy" }, username, password: randomUUID(), inhibit_login: false }),
+  });
+  const ana = (await registered.json()) as { user_id: string; access_token: string };
+  const asAna = { headers: { Authorization: `Bearer ${ana.access_token}` } };
+  await daemon.agentClient.invite(roomId, ana.user_id);
+  const joined = await fetch(`${HS_URL}/_matrix/client/v3/join/${encodeURIComponent(roomId)}`, { method: "POST", ...asAna });
+  expect(joined.ok).toBeTruthy();
+  await daemon.agentClient.setPowerLevel(roomId, human.userId, 50);
+  await artifact({ identifier: "plan", type: "markdown", title: "Plan", body: "# Plan\n\nShip in March." });
+  await open();
+  await page.getByTestId("artifact-card").click();
+  const panel = page.getByTestId("artifact-panel");
+  await panel.getByTestId("document-dock").waitFor();
+
+  await panel.getByTestId("artifact-markdown").getByText("Ship in March.").dblclick({ position: { x: 5, y: 8 } });
+  await panel.getByTestId("selection-toolbar").getByRole("button", { name: "Comment" }).click();
+  const form = page.getByTestId("comment-popover");
+  await expect(form.getByRole("textbox", { name: "Comment" })).toBeFocused();
+  await page.keyboard.type(`@${username.slice(0, 7)}`);
+  // Escape closes the suggestions, not the comment.
+  await expect(form.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(form.getByRole("option")).toHaveCount(0);
+  await expect(form).toBeVisible();
+  await page.keyboard.type(username.slice(7, 9));
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("is March right?");
+  await form.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(form).toHaveCount(0);
+
+  const sent = await daemon.waitForMessage(roomId, (e) => String((e.content as { body?: string }).body).includes("is March right?"));
+  const content = sent.content as Record<string, unknown>;
+  expect(content["m.mentions"]).toEqual({ user_ids: [ana.user_id] });
+  expect(content["dev.fabrium.quiet"]).toBe(true);
+  expect(content.body).toMatch(new RegExp(`^${ana.user_id} is March right\\?\\n\\n\\[Annotation 1`));
+  // The server's own push rules highlight it for Ana: her Inbox and notifications read the same.
+  await expect
+    .poll(async () => {
+      const r = await fetch(`${HS_URL}/_matrix/client/v3/notifications?only=highlight`, asAna);
+      return ((await r.json()) as { notifications?: { event: { event_id: string } }[] }).notifications?.map((n) => n.event.event_id);
+    })
+    .toContain((sent as unknown as { event_id: string }).event_id);
+  await sideTab(panel, "Comments");
+  await expect(panel.getByRole("list", { name: "Open comments" })).toContainText("is March right?");
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await panel.getByTestId("artifact-share").click();
+  await page.getByRole("menuitem", { name: "Copy link" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("artifact=plan");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await panel.getByTestId("artifact-share").click();
+  await page.getByRole("menuitem", { name: "Invite people to the room" }).click();
+  await expect(page.getByRole("dialog", { name: /invite/i })).toBeVisible();
+});

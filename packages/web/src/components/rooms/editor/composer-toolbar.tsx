@@ -59,7 +59,7 @@ export function ComposerToolbar({
             onClick={() => onFormattingToggle(false)}
           />
           <div className="mx-1 h-5 w-px shrink-0 bg-border" />
-          <div className="min-w-0 flex-1 overflow-x-auto">
+          <div className="-m-1 min-w-0 flex-1 overflow-x-auto p-1">
             <FormattingToolbar editor={editor} disabled={disabled} />
           </div>
         </div>

@@ -181,7 +181,7 @@ function SidebarRooms({ scope, workforceSpaceId }: SidebarProps) {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild isActive={pathname === "/artifacts"}>
+            <SidebarMenuButton asChild isActive={pathname.startsWith("/artifacts")}>
               <Link to="/artifacts">
                 <GridIcon aria-hidden />
                 <span>Artifacts</span>

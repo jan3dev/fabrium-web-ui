@@ -24,7 +24,6 @@ import type { ArtifactKind } from "@/model/types";
 import type { LoggedInOutletContext } from "./logged-in-view";
 
 const START_TEXT: Partial<Record<ArtifactKind, string>> = {
-  markdown: "Write a document: ",
   html: "Make a web page: ",
   react: "Build a React component: ",
   svg: "Draw an SVG image: ",
@@ -36,12 +35,19 @@ const roomPath = (roomId: string) => `/room/${encodeURIComponent(roomId)}`;
 export function ArtifactsRoute() {
   const { spaceId } = useOutletContext<LoggedInOutletContext>();
   const artifacts = useSharedArtifacts(spaceId);
+  const navigate = useNavigate();
+  const defaultRoomId = artifacts?.[0]?.roomId ?? null;
   const [starting, setStarting] = useState<ArtifactKind | null>(null);
   const pins = usePinnedArtifacts();
   const pinned = useMemo(() => new Set(pins.map(pinKey)), [pins]);
+  /** A document opens blank, ready to write; every other kind starts as a request in a room. */
+  function start(kind: ArtifactKind) {
+    if (kind !== "markdown") return setStarting(kind);
+    navigate(`/artifacts/new-document${defaultRoomId ? `?room=${encodeURIComponent(defaultRoomId)}` : ""}`);
+  }
   return (
     <>
-      <ArtifactsView loading={artifacts === null} empty={artifacts?.length === 0} onStart={setStarting}>
+      <ArtifactsView loading={artifacts === null} empty={artifacts?.length === 0} onStart={start}>
         {artifacts?.map((a) => (
           <SharedArtifactTile
             key={`${a.roomId}|${a.artifact.threadRootId}|${a.artifact.identifier}`}
@@ -52,7 +58,7 @@ export function ArtifactsRoute() {
       </ArtifactsView>
       <StartArtifactDialog
         kind={starting}
-        defaultRoomId={artifacts?.[0]?.roomId ?? null}
+        defaultRoomId={defaultRoomId}
         onOpenChange={(open) => !open && setStarting(null)}
       />
     </>

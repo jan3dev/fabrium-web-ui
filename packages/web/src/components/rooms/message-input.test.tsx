@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RoomMember } from "matrix-js-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +32,27 @@ afterEach(() => {
 });
 
 describe("<MessageInput />", () => {
+  it("picks the first match after the pointer was on a row that the query removed", async () => {
+    setup();
+    const names = ["alan", "albert", "alice"].map((n) => Object.assign(new RoomMember(roomId, `@${n}:h.example`), { name: n }));
+    const room = MatrixClientPeg.get()!.getRoom(roomId) as unknown as { getJoinedMembers: () => RoomMember[] };
+    room.getJoinedMembers = () => names;
+    const onSubmit = vi.fn();
+    render(<MessageInput roomId={roomId} onSubmit={onSubmit} />);
+    const user = userEvent.setup();
+    const input = screen.getByRole("textbox", { name: /message/i });
+    await user.type(input, "@al");
+    const rows = await screen.findAllByRole("option");
+    expect(rows).toHaveLength(3);
+    fireEvent.mouseMove(rows[2]);
+    expect(rows[2]).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("i");
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+    await user.keyboard("{Enter}{Enter}");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ mentionUserIds: ["@alice:h.example"] });
+  });
+
   it("submits the text with mentions expanded, and clears", async () => {
     const { onSubmit, user, input } = renderInput();
     await user.type(input, "hi @alice ");

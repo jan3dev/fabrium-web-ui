@@ -74,6 +74,22 @@ describe("useArtifactDraft", () => {
     expect(sent).toEqual([expect.objectContaining({ body: "AB", summary: "Added B" })]);
   });
 
+  it("sends unsent edits when the page closes, and lets it close when all is saved", async () => {
+    const { result } = renderHook(() => useArtifactDraft("!r:h", "$root", v1, "A"));
+    const leave = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(leave()).toBe(false);
+    act(() => void result.current.apply((t) => `${t}B`, "Added B"));
+    expect(result.current.saveState).toBe("saving");
+    await act(async () => expect(leave()).toBe(true));
+    expect(sent).toHaveLength(1);
+    expect(result.current.saveState).toBe("saved");
+    expect(leave()).toBe(false);
+  });
+
   it("flushes at once, and a version from someone else clears the history", async () => {
     const { result, rerender } = renderHook(({ v, t }) => useArtifactDraft("!r:h", "$root", v, t), {
       initialProps: { v: v1, t: "A" },
