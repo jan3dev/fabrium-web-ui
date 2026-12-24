@@ -10,6 +10,7 @@ export interface MyPowerLevel {
   canSendStateEvent(eventType: string): boolean;
   canKick: boolean;
   canBan: boolean;
+  canInvite: boolean;
 }
 
 const EMPTY: MyPowerLevel = {
@@ -18,6 +19,7 @@ const EMPTY: MyPowerLevel = {
   canSendStateEvent: () => false,
   canKick: false,
   canBan: false,
+  canInvite: false,
 };
 
 interface CacheEntry {
@@ -45,6 +47,7 @@ function snapshot(roomId: string): MyPowerLevel {
     events?: Record<string, number>;
     kick?: number;
     ban?: number;
+    invite?: number;
   };
 
   const level = userLevel(room, me, pl);
@@ -57,6 +60,8 @@ function snapshot(roomId: string): MyPowerLevel {
     canSendStateEvent: (type) => level >= (pl.events?.[type] ?? stateDefault),
     canKick: level >= (pl.kick ?? 50),
     canBan: level >= (pl.ban ?? 50),
+    // Unlike kick and ban, the Matrix default is 0.
+    canInvite: level >= (pl.invite ?? 0),
   };
   cache.set(roomId, { plEvent, result });
   return result;

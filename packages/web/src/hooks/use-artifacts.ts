@@ -17,7 +17,7 @@ import { allRoomEvents } from "./use-timeline";
 import { useWorkforce } from "./use-workforce";
 
 /** The side panels beside a thread: an artifact or a preview, one at a time. */
-const PANEL_KEYS = ["artifact", "version", "preview"];
+const PANEL_KEYS = ["artifact", "version", "section", "preview"];
 
 /** Search params with `id` as the open thread; artifacts and previews belong to their thread, so a new thread closes them. */
 export function withThread(prev: URLSearchParams, id: string): URLSearchParams {
@@ -44,7 +44,8 @@ export function withPanel(
 
 /**
  * The open artifact lives in the URL beside `?thread=`: `?artifact=<identifier>`
- * and `&version=<event id>` (absent = the latest version).
+ * and `&version=<event id>` (absent = the latest version). `&section=<slug>` is the
+ * document heading a link points at.
  */
 export function useArtifactRoute() {
   const [params, setParams] = useSearchParams();
@@ -63,13 +64,26 @@ export function useArtifactRoute() {
     () =>
       setParams((prev) => {
         const next = new URLSearchParams(prev);
-        next.delete("artifact");
-        next.delete("version");
+        for (const k of ["artifact", "version", "section"]) next.delete(k);
         return next;
       }),
     [setParams],
   );
+  const showSection = useCallback(
+    (slug: string) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("section", slug);
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
   return {
+    section: params.get("section"),
+    showSection,
     identifier: params.get("artifact"),
     versionEventId: params.get("version"),
     open,

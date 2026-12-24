@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { CheckIcon, CommentIcon, SelectIcon } from "@/components/icons";
+import { MentionText } from "@/components/timeline/formatted-message-body";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useDeveloperMode } from "@/hooks/use-developer-mode";
@@ -110,10 +111,12 @@ export function FramePins({
 /** The side panel's Comments tab: the open ones, oldest first. Only humans resolve (`onResolve`). */
 export function CommentList({
   comments,
+  roomId,
   onShow,
   onResolve,
 }: {
   comments: readonly ArtifactComment[];
+  roomId: string;
   onShow: (comment: ArtifactComment) => void;
   onResolve?: (comment: ArtifactComment) => void;
 }) {
@@ -130,7 +133,7 @@ export function CommentList({
             </span>
             {c.ref.note.trim() || c.text.trim() ? (
               <span className="line-clamp-2 block text-caption1 whitespace-pre-wrap text-text-primary">
-                {c.ref.note.trim() || c.text}
+                <MentionText text={c.ref.note.trim() || c.text} roomId={roomId} />
               </span>
             ) : null}
           </button>

@@ -279,6 +279,19 @@
 		pointer-events: none;
 	}
 
+	/* A document's editor: a placeholder in the empty title and the empty first paragraph. */
+	.document-editor .is-empty::before {
+		content: attr(data-placeholder);
+		float: left;
+		height: 0;
+		color: var(--text-tertiary);
+		pointer-events: none;
+	}
+	/* The words a new comment is about, while its note has the focus. */
+	::highlight(fab-comment) {
+		background-color: color-mix(in srgb, var(--accent-brand) 30%, transparent);
+	}
+
 	.markdown > div:first-child > :first-child {
 		margin-top: 0;
 	}

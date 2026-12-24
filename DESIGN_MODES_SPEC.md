@@ -398,6 +398,7 @@ A comment is a thread message with an artifact reference (as annotations are tod
 - Comment mode shows a marker on every element that an unresolved reference in the thread points to, with the author's name. Clicking a marker scrolls the thread to the message.
 - "Send to agent" is a checkbox on each pending comment (on by default). Checked comments go in one reply that mentions the agent. Unchecked comments are sent without a mention, so the agent's respond policy leaves them alone.
 - Comments are a tab of the artifact's side panel, beside Properties and Tweaks; one header button opens the panel. The tab shows the open count and lists them. A comment is resolved by the ✓ reaction from a human, or automatically when a later version no longer contains its target.
+- In a document (`markdown`), selected text shows a small toolbar with a comment button. The comment is sent at once, not through the composer: quiet by default, or to the agent when "Send to Fabrium" is checked. `@` tags people in it: they get a mention, and an agent tagged by name gets the comment too. Its text comes before the reference in `body`, so notifications show it first. It names the section it is in; showing it from the Comments tab also scrolls the document to that section.
 
 ### 6.7 Tweaks
 

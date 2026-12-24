@@ -61,6 +61,9 @@ function getTrayPosition(
       };
 }
 
+/** The link form of the tray: the tray stays while it has the focus. */
+const inLinkForm = (el: EventTarget | null) => el instanceof Element && el.closest("[data-link-form]") !== null;
+
 /** Formatting buttons floating over a text selection in the composer. */
 export function SelectionFormattingTray({
   editor,
@@ -81,13 +84,21 @@ export function SelectionFormattingTray({
       rafRef.current = requestAnimationFrame(() => {
         rafRef.current = null;
         setPosition(
-          !disabled && editor.isEditable && editor.isFocused
+          !disabled && editor.isEditable && (editor.isFocused || inLinkForm(document.activeElement))
             ? getTrayPosition(editor, trayWidth)
             : null,
         );
       });
     };
-    const hide = () => setPosition(null);
+    const hide = ({ event }: { event: FocusEvent }) => {
+      if (!inLinkForm(event.relatedTarget)) setPosition(null);
+    };
+    // From the link form to another field: the editor has no blur of its own then.
+    const onFocusIn = (event: FocusEvent) => {
+      if (inLinkForm(event.target) || editor.isFocused || trayRef.current?.contains(event.target as Element)) return;
+      setPosition(null);
+    };
+    document.addEventListener("focusin", onFocusIn);
     editor.on("selectionUpdate", update);
     editor.on("focus", update);
     editor.on("blur", hide);
@@ -98,6 +109,7 @@ export function SelectionFormattingTray({
       editor.off("selectionUpdate", update);
       editor.off("focus", update);
       editor.off("blur", hide);
+      document.removeEventListener("focusin", onFocusIn);
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
     };

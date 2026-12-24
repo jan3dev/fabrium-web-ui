@@ -29,9 +29,10 @@ export function threadTargetPath(t: ThreadTarget): string {
   return `/room/${encodeURIComponent(t.roomId)}?${params.toString()}`;
 }
 
-/** The room with an artifact open beside its thread (`useArtifactRoute`). */
-export function artifactPath(roomId: string, threadId: string, identifier: string): string {
+/** The room with an artifact open beside its thread (`useArtifactRoute`), at a document's `section` when given. */
+export function artifactPath(roomId: string, threadId: string, identifier: string, section?: string): string {
   const params = new URLSearchParams({ thread: threadId, artifact: identifier });
+  if (section) params.set("section", section);
   return `/room/${encodeURIComponent(roomId)}?${params.toString()}`;
 }
 

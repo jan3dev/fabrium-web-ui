@@ -40,6 +40,8 @@ export function useArtifactDraft(
   const [text, setText] = useState<string | null>(null);
   // Counts the content from others that replaced what is shown: fields keyed on it start over.
   const [generation, setGeneration] = useState(0);
+  // Where this session's edits are; null before the first one.
+  const [saveState, setSaveState] = useState<"saving" | "saved" | "failed" | null>(null);
   const s = useRef({
     /** The content the next save is made from: the latest version's head, or what this hook last sent. */
     base: null as { id: string; text: string } | null,
@@ -119,12 +121,17 @@ export function useArtifactDraft(
     if (st.unsent.length > 0 && st.text !== null) {
       const summaries = st.unsent;
       st.unsent = [];
+      setSaveState("saving");
       // A failed send keeps the edits: they go out with the next flush.
       send({ summary: summarize(summaries), text: st.text }).catch(() => {
         st.unsent = [...summaries, ...st.unsent];
+        setSaveState("failed");
       });
     }
-    return st.queue.then(() => st.unsent.length === 0);
+    return st.queue.then(() => {
+      if (st.unsent.length === 0 && st.sending === 0) setSaveState((state) => state && "saved");
+      return st.unsent.length === 0;
+    });
   }, [send]);
 
   const change = useCallback(
@@ -133,6 +140,7 @@ export function useArtifactDraft(
       st.text = next;
       if (summary !== null) st.unsent.push(summary);
       setText(next);
+      setSaveState("saving");
       clearTimeout(st.timer);
       if (st.closed) flush();
       else st.timer = setTimeout(flush, DRAFT_IDLE_MS);
@@ -196,11 +204,19 @@ export function useArtifactDraft(
 
   useEffect(() => {
     const onHide = () => document.visibilityState === "hidden" && flush();
+    // A reload cancels requests: send the edits, and let the browser ask while they are on their way.
+    const onUnload = (e: BeforeUnloadEvent) => {
+      if (s.current.unsent.length === 0 && s.current.sending === 0) return;
+      void flush();
+      e.preventDefault();
+    };
     s.current.closed = false;
+    window.addEventListener("beforeunload", onUnload);
     window.addEventListener("blur", flush);
     document.addEventListener("visibilitychange", onHide);
     return () => {
       window.removeEventListener("blur", flush);
+      window.removeEventListener("beforeunload", onUnload);
       document.removeEventListener("visibilitychange", onHide);
       s.current.closed = true;
       flush();
@@ -219,5 +235,5 @@ export function useArtifactDraft(
     [step],
   );
 
-  return { text, generation, apply, flush, send, onKey, step };
+  return { text, generation, saveState, apply, flush, send, onKey, step };
 }

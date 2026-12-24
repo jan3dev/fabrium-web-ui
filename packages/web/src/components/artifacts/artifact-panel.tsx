@@ -16,6 +16,7 @@ import {
 } from "@/components/icons";
 import { DiffView } from "@/components/timeline/diff-view";
 import { ArtifactEventType } from "@/events/fabrium-artifact";
+import { agentMessage, commentMessage, documentRequest } from "@/events/fabrium-document";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,6 +39,7 @@ import {
 } from "@/hooks/use-artifacts";
 import { useActor } from "@/hooks/use-actor";
 import { useDeveloperMode } from "@/hooks/use-developer-mode";
+import { useRoomAgent } from "@/hooks/use-room-agent";
 import { useAgentFocus } from "@/hooks/use-agent-focus";
 import { useArtifactComments } from "@/hooks/use-artifact-comments";
 import { assetDataUrls, uploadAsset, useArtifactAssets } from "@/hooks/use-artifact-assets";
@@ -50,6 +52,7 @@ import { useMotionClock } from "@/hooks/use-motion-clock";
 import { useMyPowerLevel } from "@/hooks/use-my-power-level";
 import { useDesignSystems } from "@/hooks/use-design-systems";
 import { useStyleDraft } from "@/hooks/use-style-draft";
+import { useWorkforce } from "@/hooks/use-workforce";
 import { useThreadEntries } from "@/hooks/use-timeline-entries";
 import {
   addArtifactRefDraft,
@@ -58,8 +61,11 @@ import {
   MAX_REFS,
   type Point,
   sketchTarget,
+  wireRef,
   useArtifactRefDrafts,
 } from "@/lib/artifacts/refs";
+import { headingSlug } from "@/lib/artifacts/document";
+import { artifactPath } from "@/lib/matrix/permalinks";
 import { inlineAssets } from "@/lib/artifacts/assets";
 import { type Box, canStructure, editKeyOf, isCanvasKind, type KeyLike } from "@/lib/artifacts/canvas";
 import { type ArtifactComment, RESOLVE_KEY } from "@/lib/artifacts/comments";
@@ -153,7 +159,10 @@ import { CommentList, FramePins } from "./artifact-comments";
 import { AnnotationForm, describeTarget } from "./artifact-refs";
 import { ArtifactTextView } from "./artifact-text-view";
 import { CanvasToolbar } from "./canvas-toolbar";
+import { useDocumentEditor } from "./document-editor";
+import { DocumentDock, DocumentView, scrollToHeading } from "./document-view";
 import { ExportMenu } from "./export-menu";
+import { ShareMenu } from "./share-menu";
 import { FloatingToolbar } from "./floating-toolbar";
 import { LayersList } from "./layers-list";
 import { MotionBar, MotionScenes } from "./motion-controls";
@@ -195,6 +204,8 @@ const EXTENSION: Record<ArtifactKind, string> = {
 const NO_TWEAKS: Record<string, TweakValue> = {};
 const NO_SCENES: Scene[] = [];
 
+const SAVE_LABEL = { saving: "Saving…", saved: "Saved", failed: "Not saved" };
+
 export function ArtifactPanel({
   roomId,
   threadRootId,
@@ -227,6 +238,8 @@ export function ArtifactPanel({
   const edits = useArtifactDraft(roomId, threadRootId, latest, latestState.text);
   // The user's edits, unsent or on their way, show in place of the latest version.
   const text = onLatest && edits.text !== null ? edits.text : versionText;
+  const roomAgent = useRoomAgent(roomId, workforceSpaceId);
+  const { isAgent } = useWorkforce(workforceSpaceId ?? "");
 
   const previewable = current !== undefined && current.kind !== "code";
   const [tabChoice, setTab] = useState<Tab>("preview");
@@ -267,6 +280,8 @@ export function ArtifactPanel({
   const section = dsSections.find((s) => s.key === dsChoice.key && dsChoice.id === current?.identifier)?.key ?? dsSections[0]?.key;
 
   const [channel] = useState(() => `artifact_${crypto.randomUUID()}`);
+  // A document (markdown) is edited in place, in the page.
+  const isDocument = current?.kind === "markdown" && tab === "preview";
   const framed =
     previewable &&
     current.kind !== "markdown" &&
@@ -286,6 +301,7 @@ export function ArtifactPanel({
   // Spec D2 (as `mayAuthorArtifact`, but live): a human who may send the event type and is
   // no guest edits; agents see the viewer.
   const canSend = useMyPowerLevel(roomId).canSendEvent(ArtifactEventType);
+  const canMessage = useMyPowerLevel(roomId).canSendEvent("m.room.message");
   const guest = useGuestIds(roomId, null).has(me);
   const mayEdit = viewer.kind === "human" && canSend && !guest;
   // Frames the shown version changed against the one before, both as edited; null while either loads.
@@ -592,8 +608,8 @@ export function ArtifactPanel({
   // Only humans ask.
   const askAgent =
     viewer.kind === "human"
-      ? ([...versions].reverse().find((v) => v.author.kind === "agent") ?? [...all].reverse().find((v) => v.author.kind === "agent"))
-          ?.author.id
+      ? (([...versions].reverse().find((v) => v.author.kind === "agent") ?? [...all].reverse().find((v) => v.author.kind === "agent"))
+          ?.author.id ?? roomAgent) // No agent wrote here: a person started the document.
       : undefined;
   const extension =
     (current.kind === "code" && current.language ? current.language : EXTENSION[current.kind]).replace(/[^a-z0-9]/gi, "") ||
@@ -941,9 +957,15 @@ export function ArtifactPanel({
 
   /** Scrolls the thread to the comment's message (`?event=`). */
   function showComment(c: ArtifactComment) {
+    // A comment on a document also shows the section it is about.
+    const heading = c.ref.target.kind === "text" && /^section "(.+)"$/.exec(c.ref.target.where ?? "")?.[1];
+    const slug = isDocument && heading ? headingSlug(heading) : null;
+    // The URL names this section already, so nothing else scrolls back to it.
+    if (slug && slug === route.section && stage.current) scrollToHeading(stage.current, slug);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set("event", c.messageId);
+      if (slug) next.set("section", slug);
       return next;
     });
   }
@@ -1018,18 +1040,51 @@ export function ArtifactPanel({
     downloadBlob(new Blob([body], { type: "text/plain;charset=utf-8" }), `${current.identifier}.${extension}`);
   }
 
-  /** `body` as a message in this thread; false, with a toast, when it was not sent. */
-  async function ask(body: string): Promise<boolean> {
+  /** A message in this thread; false, with `failed` as a toast, when it was not sent. */
+  async function post(content: Record<string, unknown>, failed: string): Promise<boolean> {
     try {
-      // Mentions the agent to ask, as a comment sent to it does (spec §6.6).
-      const mentions = askAgent ? { "m.mentions": { user_ids: [askAgent] } } : {};
-      await MatrixClientPeg.get().sendMessage(roomId, threadRootId, { msgtype: "m.text", body, ...mentions } as never);
+      await MatrixClientPeg.get().sendMessage(roomId, threadRootId, content as never);
       return true;
     } catch {
-      toast.error("Could not send the request");
+      toast.error(failed);
       return false;
     }
   }
+
+  /** Mentions the agent to ask, as a comment sent to it does (spec §6.6). */
+  const ask = (body: string) => post(agentMessage(body, askAgent), "Could not send the request");
+
+  /** A comment on selected text of a document, sent at once: to the agents it is for, or quiet. */
+  async function sendComment(
+    refTarget: ArtifactRefTarget,
+    comment: { body: string; mentionUserIds: string[] },
+    toAgent: boolean,
+  ): Promise<boolean> {
+    // The agent reads the saved content.
+    if (!current || !(await edits.flush())) return false;
+    const ref = wireRef({
+      identifier: current.identifier,
+      title: current.title,
+      version: current.version,
+      event_id: current.eventId,
+      target: refTarget,
+      // The comment is the message's own text.
+      note: "",
+    });
+    const mentions = [...comment.mentionUserIds, ...(toAgent && askAgent ? [askAgent] : [])];
+    // An agent that is mentioned by name gets the comment too.
+    const quiet = !mentions.some(isAgent);
+    const sent = await post(commentMessage(comment.body, ref, { mentions, quiet }), "Could not send the comment");
+    if (sent) toast(toAgent ? "Comment sent to Fabrium" : "Comment added");
+    return sent;
+  }
+
+  /** A free request about the document, after the user's edits are saved. */
+  async function askDocument(prompt: string): Promise<boolean> {
+    return current !== undefined && (await edits.flush()) && ask(documentRequest(current.identifier, prompt));
+  }
+
+  const documentPath = (slug: string) => artifactPath(roomId, threadRootId, current!.identifier, slug);
 
   /** A fixed request to the agent, sent once the user's edits are saved: the agent reads the saved content. */
   function askSaved(body: string) {
@@ -1178,7 +1233,9 @@ export function ArtifactPanel({
               ? "Click an element in the preview to comment on it."
               : tab === "code"
                 ? "Click a line or select code to comment on it."
-                : "Click a paragraph or select text to comment on it."}
+                : isDocument
+                  ? "Select text in the document to comment on it."
+                  : "Click a paragraph or select text to comment on it."}
           </p>
         )}
       </div>
@@ -1188,6 +1245,7 @@ export function ArtifactPanel({
       ) : null}
       <div className="border-t border-border p-3">
         <CommentList
+          roomId={roomId}
           comments={openComments}
           onShow={showComment}
           onResolve={viewer.kind === "human" ? resolveComment : undefined}
@@ -1258,7 +1316,12 @@ export function ArtifactPanel({
             />
           ) : undefined
         }
-        subtitle={artifactKindLabel(current.kind, current.language)}
+        subtitle={[
+          artifactKindLabel(current.kind, current.language),
+          edits.saveState ? SAVE_LABEL[edits.saveState] : editable && isDocument ? "Saves automatically" : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         kind={current.kind}
         onClose={route.close}
         actions={
@@ -1281,6 +1344,11 @@ export function ArtifactPanel({
               label="Next version"
               disabled={onLatest}
               onClick={() => goTo(index + 1)}
+            />
+            <ShareMenu
+              roomId={roomId}
+              workforceSpaceId={workforceSpaceId}
+              path={artifactPath(roomId, threadRootId, current.identifier)}
             />
           </>
         }
@@ -1605,6 +1673,22 @@ export function ArtifactPanel({
                 onDragFiles={() => canvasMode === "full" && setDropping(true)}
                 tweaks={tweakFrame}
               />
+            ) : isDocument ? (
+              <DocumentPane
+                // No key per version: a new version must not drop a comment being written.
+                text={text}
+                roomId={roomId}
+                workforceSpaceId={workforceSpaceId}
+                // An older version is read, never edited.
+                onChange={editable ? (next) => void edits.apply(() => next, "Edited the document", true) : undefined}
+                section={route.section}
+                sectionHref={documentPath}
+                onSection={route.showSection}
+                onCopySection={(slug) => copyToClipboard(`${window.location.origin}${documentPath(slug)}`, "Link copied")}
+                onComment={viewer.kind === "human" && canMessage ? sendComment : undefined}
+                fabrium={askAgent !== undefined}
+                onAsk={askDocument}
+              />
             ) : (
               <ArtifactTextView
                 key={`${current.eventId}:${tab}`}
@@ -1837,6 +1921,43 @@ export function ArtifactPanel({
         </AlertDialogContent>
       </AlertDialog>
     </PanelShell>
+  );
+}
+
+/** The open document: read only, or with the editor and its bar when `onChange` is given. */
+function DocumentPane({
+  onChange,
+  onAsk,
+  ...view
+}: Omit<React.ComponentProps<typeof DocumentView>, "editor"> & {
+  onChange?: (text: string) => void;
+  onAsk: (prompt: string) => Promise<boolean>;
+}) {
+  return onChange ? (
+    <DocumentEditorPane {...view} onChange={onChange} onAsk={onAsk} />
+  ) : (
+    <DocumentView {...view} />
+  );
+}
+
+function DocumentEditorPane({
+  onChange,
+  onAsk,
+  ...view
+}: Omit<React.ComponentProps<typeof DocumentView>, "editor"> & {
+  onChange: (text: string) => void;
+  onAsk: (prompt: string) => Promise<boolean>;
+}) {
+  const editor = useDocumentEditor({ value: view.text, roomId: view.roomId, onChange });
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1">
+        <DocumentView {...view} editor={editor} />
+      </div>
+      {editor ? (
+        <DocumentDock editor={editor} onAsk={onAsk} askBlocked={view.fabrium ? null : "No agent in this room"} />
+      ) : null}
+    </div>
   );
 }
 

@@ -60,7 +60,8 @@ export function SuggestionList<T>({
             event.preventDefault();
             onSelect(item);
           }}
-          onMouseEnter={() => onHover?.(index)}
+          // Not mouseenter: that also fires when the list opens under a pointer at rest.
+          onMouseMove={() => onHover?.(index)}
         >
           {children(item, index === selectedIndex)}
         </li>

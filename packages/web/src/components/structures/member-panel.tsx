@@ -1,7 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { MatrixClientPeg } from "../../client/peg";
 import {
   type MemberRole,
   groupMembersByRole,
@@ -47,12 +46,7 @@ export function MemberPanel({ roomId, spaceId }: MemberPanelProps) {
   const myPL = useMyPowerLevel(roomId);
   const [inviteOpen, setInviteOpen] = useState(false);
 
-  const room = MatrixClientPeg.safeGet()?.getRoom(roomId);
-  const invitePL =
-    (room?.currentState.getStateEvents("m.room.power_levels", "")?.getContent() as {
-      invite?: number;
-    } | null)?.invite ?? 50;
-  const canInvite = myPL.level >= invitePL;
+  const { canInvite } = myPL;
 
   // Flatten the grouped members (and the pending-invite section) into one
   // indexed list of header + row items the virtualizer can window over.
