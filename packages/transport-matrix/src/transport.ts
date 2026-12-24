@@ -118,6 +118,8 @@ export interface CreateMatrixTransportOptions {
   media?: MediaClientLike
   /** Injected attachment writer (defaults to the real writeAttachment). */
   writeAttachmentFn?: typeof writeAttachment
+  /** Called once per inbound event, after the dedupe and stale checks, before routing. Errors are logged. */
+  onInboundEvent?: (evt: MatrixEvent) => void | Promise<void>
   /** AS sender-bot MXID (@<sender_localpart>:<server>). Together with the agent
    *  bindings this forms the set of "our bot users" whose ad-hoc invites are
    *  declined. */
@@ -174,7 +176,7 @@ interface TurnInput {
   taskEnvelope?: { parentAgent: string }
 }
 
-interface MatrixEvent {
+export interface MatrixEvent {
   type?: string
   event_id?: string
   origin_server_ts?: number
@@ -962,6 +964,11 @@ export function createMatrixTransport(opts: CreateMatrixTransportOptions) {
           `(ts=${evt.origin_server_ts}, daemon started at ${cutoffTs + STARTUP_GRACE_MS})`,
       )
       return
+    }
+    if (opts.onInboundEvent) {
+      void Promise.resolve(opts.onInboundEvent(evt)).catch((err) =>
+        console.warn('[matrix] onInboundEvent failed:', err),
+      )
     }
     if (evt.type === 'dev.zooid.workforce') {
       if (evt.room_id === workforceSpaceId && evt.state_key !== undefined)

@@ -69,6 +69,7 @@ function makeTransport(o?: {
   drainMaxMs?: number
   drainNoStreamMs?: number
   workstation?: string
+  onInboundEvent?: (evt: unknown) => void | Promise<void>
 }) {
   const { reg, finishPrompt } = fakeRegistry()
   const approvals = fakeApprovals()
@@ -86,6 +87,7 @@ function makeTransport(o?: {
     drainMaxMs: o?.drainMaxMs,
     drainNoStreamMs: o?.drainNoStreamMs,
     workstation: o?.workstation,
+    onInboundEvent: o?.onInboundEvent as never,
   })
   return { transport, agents: reg, approvals, client, finishPrompt }
 }
@@ -152,6 +154,28 @@ async function settleTurn(): Promise<void> {
 }
 
 describe('matrix transport /transactions', () => {
+  it('calls onInboundEvent once per inbound event and logs a rejection', async () => {
+    const seen: string[] = []
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { transport } = makeTransport({
+      onInboundEvent: async (evt) => {
+        seen.push((evt as { event_id: string }).event_id)
+        throw new Error('boom')
+      },
+    })
+    const res = await postTxn(transport.app, {
+      events: [
+        { type: 'm.room.message', event_id: '$in1', room_id: '!r:example.com', sender: '@u:example.com', content: { msgtype: 'm.text', body: 'hi' } },
+        { type: 'm.room.topic', event_id: '$in2', room_id: '!r:example.com', sender: '@u:example.com', content: { topic: 'x' } },
+      ],
+    })
+    expect(res.status).toBe(200)
+    expect(seen).toEqual(['$in1', '$in2'])
+    await new Promise((r) => setImmediate(r))
+    expect(warn).toHaveBeenCalledWith('[matrix] onInboundEvent failed:', expect.any(Error))
+    warn.mockRestore()
+  })
+
   it('rejects requests with a wrong hs_token', async () => {
     const { transport } = makeTransport()
     const res = await postTxn(transport.app, { events: [] }, 'Bearer wrong')

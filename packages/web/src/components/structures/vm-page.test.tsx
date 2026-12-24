@@ -56,6 +56,7 @@ function serve(initial: Vm[]) {
     calls: [] as string[],
     started: [] as unknown[],
     autoStops: [] as { id: string; body: unknown }[],
+    autoStarts: [] as { id: string; body: unknown }[],
   };
   mswServer.use(
     http.get(`${API}/vms`, () => {
@@ -79,6 +80,14 @@ function serve(initial: Vm[]) {
       cp.autoStops.push({ id: params.id as string, body });
       cp.vms = cp.vms.map((v) =>
         v.id === params.id ? { ...v, auto_stop_hours: body.auto_stop_hours } : v,
+      );
+      return HttpResponse.json(cp.vms.find((v) => v.id === params.id));
+    }),
+    http.put(`${API}/vms/:id/auto-start`, async ({ params, request }) => {
+      const body = (await request.json()) as { auto_start_on_mention: boolean };
+      cp.autoStarts.push({ id: params.id as string, body });
+      cp.vms = cp.vms.map((v) =>
+        v.id === params.id ? { ...v, auto_start_on_mention: body.auto_start_on_mention } : v,
       );
       return HttpResponse.json(cp.vms.find((v) => v.id === params.id));
     }),
@@ -478,6 +487,7 @@ describe("<VmView>", () => {
       busyIds={new Set()}
       onAction={() => {}}
       onSetAutoStop={() => {}}
+      onSetAutoStart={() => {}}
       onRetry={() => {}}
       {...over}
     />
@@ -565,6 +575,23 @@ describe("auto-stop and owner", () => {
       expect(cp.autoStops).toEqual([{ id: lima.id, body: { auto_stop_hours: 3 } }]),
     );
     await waitFor(() => expect(screen.getByLabelText("Auto-stop hours of lima")).toHaveValue(3));
+  });
+
+  it("turns auto-start on mention on and off", async () => {
+    const cp = serve([makeVm({ auto_start_on_mention: false })]);
+    const user = userEvent.setup();
+    renderPage();
+    const toggle = await screen.findByRole("checkbox", { name: "Auto-start on mention of lima" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(cp.autoStarts).toEqual([{ id: lima.id, body: { auto_start_on_mention: true } }]),
+    );
+    await waitFor(() => expect(toggle).toBeChecked());
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(cp.autoStarts.at(-1)).toEqual({ id: lima.id, body: { auto_start_on_mention: false } }),
+    );
   });
 
   it("disables Set for hours outside 1 to 168", async () => {

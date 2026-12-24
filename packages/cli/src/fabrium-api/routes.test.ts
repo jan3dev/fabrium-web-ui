@@ -63,6 +63,7 @@ describe('access', () => {
       ['POST', '/vms/i-0a/stop'],
       ['POST', '/vms/i-0a/reboot'],
       ['PUT', '/vms/i-0a/auto-stop', { auto_stop_hours: 3 }],
+      ['PUT', '/vms/i-0a/auto-start', { auto_start_on_mention: true }],
       ['POST', '/vms/i-0a/recreate', { haven_api_key: 'hk-1' }],
       ['PUT', '/vms/i-0a/owner', { owner: '@ann:example.org' }],
     ] as [string, string, unknown?][]) {
@@ -95,13 +96,14 @@ describe('GET /vms', () => {
     expect(await res.json()).toEqual([
       {
         ...viewed(vm('lima')),
+        auto_start_on_mention: false,
         agents: [
           { id: 'a1', name: 'reviewer', agent_id: '@lima.reviewer:example.org' },
           { id: 'a2', name: 'tester', agent_id: '@lima.tester:example.org' },
         ],
       },
-      { ...viewed(old), agents: [] },
-      { ...viewed(vm('kilo')), agents: [] },
+      { ...viewed(old), auto_start_on_mention: false, agents: [] },
+      { ...viewed(vm('kilo')), auto_start_on_mention: false, agents: [] },
     ])
   })
 
@@ -224,6 +226,27 @@ describe('a control plane that stalls after its headers', () => {
     } finally {
       slow.cleanup()
     }
+  })
+})
+
+describe('PUT /vms/:id/auto-start', () => {
+  it('turns auto-start on and off and GET /vms shows it', async () => {
+    fakeAgentStore(api.controlPlane)
+    api.controlPlane.on('GET', '/v1/vms', jsonResponse(200, [vm('lima')]))
+    const on = await api.request('PUT', `/vms/${VM_ID}/auto-start`, { json: { auto_start_on_mention: true } })
+    expect(on.status).toBe(200)
+    expect(await on.json()).toEqual({ ...viewed(vm('lima')), auto_start_on_mention: true })
+    const list = await api.request('GET', '/vms')
+    expect(await list.json()).toEqual([{ ...viewed(vm('lima')), auto_start_on_mention: true, agents: [] }])
+    const off = await api.request('PUT', `/vms/${VM_ID}/auto-start`, { json: { auto_start_on_mention: false } })
+    expect(await off.json()).toEqual({ ...viewed(vm('lima')), auto_start_on_mention: false })
+    expect((await (await api.request('GET', '/vms')).json())[0].auto_start_on_mention).toBe(false)
+  })
+
+  it('answers 400 without a boolean and 404 for an unknown VM', async () => {
+    api.controlPlane.on('GET', '/v1/vms', jsonResponse(200, [vm('lima')]))
+    expect((await api.request('PUT', `/vms/${VM_ID}/auto-start`, { json: {} })).status).toBe(400)
+    expect((await api.request('PUT', '/vms/i-other/auto-start', { json: { auto_start_on_mention: true } })).status).toBe(404)
   })
 })
 

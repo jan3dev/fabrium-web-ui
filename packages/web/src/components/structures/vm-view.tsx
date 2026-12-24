@@ -51,6 +51,8 @@ interface VmViewProps {
   onAction: (vm: Vm, action: VmAction, autoStopHours?: number) => void;
   /** Sets the hours of uptime after which the VM stops itself. */
   onSetAutoStop: (vm: Vm, hours: number) => void;
+  /** Turns the auto-start on mention of a VM on or off. */
+  onSetAutoStart: (vm: Vm, on: boolean) => void;
   onRetry: () => void;
 }
 
@@ -61,6 +63,7 @@ export function VmView({
   busyIds,
   onAction,
   onSetAutoStop,
+  onSetAutoStart,
   onRetry,
 }: VmViewProps) {
   // The VM whose delete confirmation is open, by id.
@@ -108,6 +111,7 @@ export function VmView({
               busyIds={busyIds}
               onAction={onAction}
               onSetAutoStop={onSetAutoStop}
+              onSetAutoStart={onSetAutoStart}
               onConfirmDelete={(id, trigger) => {
                 deleteTrigger.current = trigger;
                 setDeleting(id);
@@ -205,6 +209,7 @@ function VmTable({
   busyIds,
   onAction,
   onSetAutoStop,
+  onSetAutoStart,
   onConfirmDelete,
   onConfirmStart,
 }: {
@@ -212,6 +217,7 @@ function VmTable({
   busyIds: ReadonlySet<string>;
   onAction: (vm: Vm, action: VmAction) => void;
   onSetAutoStop: (vm: Vm, hours: number) => void;
+  onSetAutoStart: (vm: Vm, on: boolean) => void;
   onConfirmDelete: (id: string, trigger: HTMLElement | null) => void;
   onConfirmStart: (id: string) => void;
 }) {
@@ -242,6 +248,7 @@ function VmTable({
               busy={busyIds.has(vm.id)}
               onAction={onAction}
               onSetAutoStop={(hours) => onSetAutoStop(vm, hours)}
+              onSetAutoStart={(on) => onSetAutoStart(vm, on)}
               onConfirmDelete={(trigger) => onConfirmDelete(vm.id, trigger)}
               onConfirmStart={() => onConfirmStart(vm.id)}
             />
@@ -268,6 +275,7 @@ function VmRow({
   busy,
   onAction,
   onSetAutoStop,
+  onSetAutoStart,
   onConfirmDelete,
   onConfirmStart,
 }: {
@@ -275,6 +283,7 @@ function VmRow({
   busy: boolean;
   onAction: (vm: Vm, action: VmAction) => void;
   onSetAutoStop: (hours: number) => void;
+  onSetAutoStart: (on: boolean) => void;
   onConfirmDelete: (trigger: HTMLElement | null) => void;
   onConfirmStart: () => void;
 }) {
@@ -341,6 +350,7 @@ function VmRow({
       <td ref={actions} className="px-4 py-3">
         <div className="flex flex-wrap items-center justify-end gap-3">
           <AutoStopControl vm={vm} busy={busy} onSet={onSetAutoStop} />
+          <AutoStartControl vm={vm} busy={busy} onSet={onSetAutoStart} />
           <VmActionsMenu
             vm={vm}
             busy={busy}
@@ -356,6 +366,32 @@ function VmRow({
         </div>
       </td>
     </tr>
+  );
+}
+
+/** "Auto-start on mention": starts a stopped VM when one of its agents is mentioned. */
+function AutoStartControl({
+  vm,
+  busy,
+  onSet,
+}: {
+  vm: Vm;
+  busy: boolean;
+  onSet: (on: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <label htmlFor={id} className="flex items-center gap-1.5 text-caption1 font-medium text-text-secondary">
+      <input
+        id={id}
+        type="checkbox"
+        checked={vm.auto_start_on_mention ?? false}
+        disabled={busy}
+        onChange={(e) => onSet(e.target.checked)}
+        className="h-3.5 w-3.5"
+      />
+      Auto-start<span className="sr-only"> on mention of {vm.name}</span>
+    </label>
   );
 }
 

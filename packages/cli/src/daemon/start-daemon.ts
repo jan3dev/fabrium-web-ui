@@ -29,6 +29,7 @@ import {
   ensureWorkforceSpace,
   startWorkforcePublisher,
   type AgentBinding,
+  type MatrixEvent,
   type PublisherHandle,
   type SyncLoop,
 } from '@zooid/transport-matrix'
@@ -41,7 +42,8 @@ import {
 import { installPiExtensions } from '../pi-extension-install.js'
 import { resolvePiExtensionBundle } from '@zooid/pi-extension'
 import { loadFabriumApiConfig } from '../fabrium-api/config.js'
-import { describeFailure } from '../fabrium-api/control-plane.js'
+import { createAutoStarter } from '../fabrium-api/auto-start.js'
+import { createControlPlane, describeFailure } from '../fabrium-api/control-plane.js'
 import { ApiError } from '../fabrium-api/errors.js'
 import { mountFabriumApi } from '../fabrium-api/index.js'
 import { prepullImages } from '../prepull-images.js'
@@ -261,6 +263,7 @@ export async function startDaemon(opts: StartDaemonOpts = {}): Promise<DaemonHan
     // Pull mode's loadSince/saveSince are keyed by MXID; the cursor store is
     // keyed by agent name. Translate via the bindings we just built.
     const nameByUserId = new Map(bindings.map((b) => [b.userId, b.name]))
+    let onInboundEvent: ((evt: MatrixEvent) => void | Promise<void>) | undefined
     const transport = createMatrixTransport({
       agents: registry,
       approvals,
@@ -284,6 +287,7 @@ export async function startDaemon(opts: StartDaemonOpts = {}): Promise<DaemonHan
       },
       // The agent cursor lasts one turn (DESIGN_MODES_SPEC.md §6.8); `previews` is set below.
       onTurnEnd: (uid, threadRoot) => previews?.clearFocus(uid, threadRoot),
+      onInboundEvent: (evt) => onInboundEvent?.(evt),
     })
     contextSpawnRegistry.setTaskActions(transport.taskActions)
 
@@ -417,6 +421,26 @@ export async function startDaemon(opts: StartDaemonOpts = {}): Promise<DaemonHan
           previews: config.previews !== undefined,
         })
         console.log('[fabrium] VM management API at /_fabrium/v1')
+        const starter = createAutoStarter({
+          controlPlane: createControlPlane({
+            baseUrl: vmApi.controlPlaneUrl,
+            apiKey: vmApi.controlPlaneKey,
+            fetch: opts.fetch ?? fetch,
+          }),
+          workstationsDir: join(vmApi.zooidHome, 'workstations'),
+          serverName,
+          asUserId,
+          resolveAlias: (alias) => client.resolveAlias(alias),
+          sendNotice: async (roomId, body, threadRoot) => {
+            await client.sendMessage({
+              roomId,
+              asUserId,
+              content: { msgtype: 'm.notice', body },
+              threadRoot,
+            })
+          },
+        })
+        onInboundEvent = (evt) => starter.handleEvent(evt)
       }
 
       // Bind 0.0.0.0 explicitly — @hono/node-server defaults to IPv6-only on

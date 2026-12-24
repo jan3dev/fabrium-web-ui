@@ -131,6 +131,8 @@ export const startVm = (id: string, autoStopHours?: number) =>
   );
 export const setAutoStop = (id: string, autoStopHours: number) =>
   call<Vm>("PUT", vmPath(id, "/auto-stop"), { auto_stop_hours: autoStopHours });
+export const setAutoStart = (id: string, on: boolean) =>
+  call<Vm>("PUT", vmPath(id, "/auto-start"), { auto_start_on_mention: on });
 export const stopVm = (id: string) => call<Vm>("POST", vmPath(id, "/stop"));
 export const rebootVm = (id: string) => call<Vm>("POST", vmPath(id, "/reboot"));
 export const deleteVm = (id: string) => call<void>("DELETE", vmPath(id));

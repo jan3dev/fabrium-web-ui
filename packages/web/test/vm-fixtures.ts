@@ -21,6 +21,7 @@ export function makeVm(over: Partial<Vm> = {}): Vm {
     agents: [
       { id: "5f0c2d7a9b3e4c1d8a6f0e2b4c6d8a0f", name: "echo", agent_id: "@lima.echo:example.org" },
     ],
+    auto_start_on_mention: false,
     creator: "@ann:example.org",
     registered: true,
     project_id: null,

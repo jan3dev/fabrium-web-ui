@@ -58,6 +58,7 @@ const meta = {
     busyIds: new Set<string>(),
     onAction: () => {},
     onSetAutoStop: () => {},
+    onSetAutoStart: () => {},
     onRetry: () => {},
   },
   decorators: [

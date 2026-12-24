@@ -559,6 +559,18 @@ caller may do: the web holds no rule. [Projects](#projects) say what changes for
 The VM page shows the owner of each VM next to its agents, and an **Auto-stop [N] hs Set** control before the
 actions: it changes the hours of a running or stopped VM, and the VM reads them on its next check (within 5
 minutes). A VM from before the registry shows its hours without the control; recreate it to change them.
+**Auto-start on mention**, next to it, starts a stopped VM when a permitted user mentions one of its agents.
+It is off by default. Turn it on per VM: the VM page sends `PUT /vms/:id/auto-start` with
+`{ "auto_start_on_mention": true }`, and the daemon keeps the setting in the marker file `.auto-start` in the
+VM's directory under `ZOOID_HOME/workstations/`. An agent's mention in a room of its `rooms` list starts its VM
+only when the sender passes the agent's `senders` filter (the owner for a personal agent, any user that is not
+an agent for a project agent), when the VM is `stopped` and when auto-start is on. The daemon starts the VM with
+the same call as the **Start** button and keeps the current auto-stop hours. It allows one start per VM in
+10 minutes and skips a VM that is `pending` or `stopping`. It posts a short notice in the room (in the thread
+of the mention when the mention is in a thread); a failed start posts the reason there and writes it to the
+daemon log. The agent answers the mention when it starts, from its saved `since` cursor. Auto-stop does not
+change.
+
 The browser calls the zooid daemon at `/_fabrium/v1` on its own origin: Caddy sends `/_fabrium/*` to `zooid`.
 The daemon checks the user, gives the agent its Matrix identity, and builds the bootstrap payload (the bundle
 `.env`, the secrets, and a setup script). The Fabrium control plane, a separate service, starts the VM on AWS and

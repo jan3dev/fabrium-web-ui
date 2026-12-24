@@ -3,6 +3,7 @@ import { MatrixClient } from '@zooid/transport-matrix'
 import { Hono } from 'hono'
 import { createAdmission } from './admission.js'
 import { fetchRecords } from './agent-records.js'
+import { readAutoStart, setAutoStart } from './auto-start.js'
 import { agentRoutes, needsProjectVm, type AgentContext } from './agents.js'
 import { isAdmin, managesVms, requireRole, type Caller } from './auth.js'
 import type { FabriumApiConfig } from './config.js'
@@ -190,11 +191,16 @@ export function fabriumApi(deps: FabriumApiDeps): {
         .filter((r) => r.vm === name)
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
         .map((r) => ({ id: r.id, name: r.name, agent_id: `@${name}.${r.name}:${deps.serverName}` }))
-    return c.json(
+    const views = await Promise.all(
       result.vms
         .filter((vm) => managesVm(caller, vm))
-        .map((vm) => ({ ...vmView(caller, projects, vm), agents: live.get(vm.name) === vm ? agentsOf(vm.name) : [] })),
+        .map(async (vm) => ({
+          ...vmView(caller, projects, vm),
+          auto_start_on_mention: await readAutoStart(workstationsDir, vm.name),
+          agents: live.get(vm.name) === vm ? agentsOf(vm.name) : [],
+        })),
     )
+    return c.json(views)
   })
 
   app.get('/instance-types', async () => relay(await controlPlane.request('GET', '/v1/instance-types')))
@@ -259,6 +265,20 @@ export function fabriumApi(deps: FabriumApiDeps): {
       if (failure) return failure
       return relay(await controlPlane.request('DELETE', vmPath(id)))
     })
+  })
+
+  app.put('/vms/:id/auto-start', async (c) => {
+    const id = c.req.param('id')
+    const raw = await bodyObject(c.req.text())
+    const on = raw?.auto_start_on_mention
+    if (typeof on !== 'boolean') throw new ApiError(400, { error: 'auto_start_on_mention is required' })
+    const result = await fetchVms(controlPlane)
+    if ('failure' in result) return result.failure
+    const caller = c.get('caller')
+    const vm = result.vms.find((v) => v.id === id && managesVm(caller, v))
+    if (!vm) throw new ApiError(404, { error: 'not found' })
+    await setAutoStart(workstationsDir, vm.name, on)
+    return c.json({ ...vmView(caller, await fetchProjects(controlPlane), vm), auto_start_on_mention: on })
   })
 
   app.put('/vms/:id/auto-stop', async (c) => {

@@ -6,6 +6,7 @@ import {
   isNoAccess,
   rebootVm,
   recreateVm,
+  setAutoStart,
   setAutoStop,
   setVmOwner,
   startVm,
@@ -117,6 +118,8 @@ export function VmRoute() {
         : run(vm, action, () => RUN[action](vm.id, autoStopHours));
   const onSetAutoStop = (vm: Vm, hours: number) =>
     run(vm, "set the auto-stop of", () => setAutoStop(vm.id, hours));
+  const onSetAutoStart = (vm: Vm, on: boolean) =>
+    run(vm, "set auto-start on mention for", () => setAutoStart(vm.id, on));
 
   return (
     <>
@@ -127,6 +130,7 @@ export function VmRoute() {
         busyIds={busyIds}
         onAction={onAction}
         onSetAutoStop={onSetAutoStop}
+        onSetAutoStart={onSetAutoStart}
         onRetry={refresh}
       />
       {replaced ? (

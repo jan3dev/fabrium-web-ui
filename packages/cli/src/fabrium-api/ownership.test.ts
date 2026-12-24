@@ -78,11 +78,11 @@ describe('the vm-creator role', () => {
   it('each VM has project_id, project, and can.set_project', async () => {
     const mine = await (await api.request('GET', '/vms', { token: cara })).json()
     expect(mine).toEqual([
-      { ...viewed(OWN, true), agents: [] },
-      { ...viewed(HUB, false), agents: [] },
+      { ...viewed(OWN, true), auto_start_on_mention: false, agents: [] },
+      { ...viewed(HUB, false), auto_start_on_mention: false, agents: [] },
     ])
     const all = await (await api.request('GET', '/vms')).json()
-    expect(all.find((v: { name: string }) => v.name === 'hub')).toEqual({ ...viewed(HUB, true), agents: [] })
+    expect(all.find((v: { name: string }) => v.name === 'hub')).toEqual({ ...viewed(HUB, true), auto_start_on_mention: false, agents: [] })
   })
 
   it.each([

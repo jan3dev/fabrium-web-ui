@@ -220,6 +220,8 @@ export interface Vm {
   setup: VmSetup;
   /** Hours of uptime after which the VM stops itself; null or absent when unknown. */
   auto_stop_hours?: number | null;
+  /** Whether a mention of one of the VM's agents starts it when it is stopped. */
+  auto_start_on_mention?: boolean;
   /** The agents of the VM, sorted by name. Only the live VM of a name has agents. */
   agents: { id: string; name: string; agent_id: string }[];
   /** The Matrix user who created the VM; null or absent for a VM from before the registry. */
