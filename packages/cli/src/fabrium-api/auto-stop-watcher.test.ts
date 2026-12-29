@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -130,5 +130,74 @@ describe('fabrium-auto-stop', () => {
   it('treats 0 from the control plane as off', async () => {
     const out = await decide(ok('{"auto_stop_hours":0}'), ok('9'), vmFiles)
     expect(out).toContain('auto-stop is off')
+  })
+
+  describe('idle time', () => {
+    const HOUR = 3600
+    const oneHour = ok('{"auto_stop_hours":1}')
+
+    function bootedAgo(seconds: number): void {
+      mkdirSync(join(root, 'proc'), { recursive: true })
+      writeFileSync(join(root, 'proc/uptime'), `${seconds}.42 1234.56\n`)
+    }
+
+    function lastTurnAgo(seconds: number): void {
+      mkdirSync(join(root, 'var/lib/fabrium'), { recursive: true })
+      const file = join(root, 'var/lib/fabrium/agent-activity')
+      writeFileSync(file, '')
+      const at = Date.now() / 1000 - seconds
+      utimesSync(file, at, at)
+    }
+
+    it('keeps a VM with a recent agent turn, however long it has been up', async () => {
+      const out = await decide(oneHour, ok('9'), (url) => {
+        vmFiles(url)
+        bootedAgo(30 * HOUR)
+        lastTurnAgo(10 * 60)
+      })
+      expect(out).toMatch(/idle \d+s since the last agent turn is below the limit 3600s \(1 hours\); no stop/)
+      expect(out).not.toContain('stopping the VM')
+    })
+
+    it('stops a VM idle for the limit since its last agent turn', async () => {
+      const out = await decide(oneHour, ok('9'), (url) => {
+        vmFiles(url)
+        bootedAgo(5 * HOUR)
+        lastTurnAgo(2 * HOUR)
+      })
+      expect(out).toMatch(/idle 720\ds since the last agent turn reached the limit 3600s \(1 hours\); stopping the VM/)
+    })
+
+    it('restarts the idle time at each agent turn', async () => {
+      const setup = (turnAgo: number) => (url: string) => {
+        vmFiles(url)
+        bootedAgo(5 * HOUR)
+        lastTurnAgo(turnAgo)
+      }
+      expect(await decide(oneHour, ok('9'), setup(2 * HOUR))).toContain('stopping the VM')
+      server?.close()
+      expect(await decide(oneHour, ok('9'), setup(0))).toContain('no stop')
+    })
+
+    it('counts from boot without an agent turn since', async () => {
+      const recentBoot = await decide(oneHour, ok('9'), (url) => {
+        vmFiles(url)
+        bootedAgo(10 * 60)
+        lastTurnAgo(3 * HOUR)
+      })
+      expect(recentBoot).toMatch(/idle 6\d\ds since boot is below the limit 3600s \(1 hours\); no stop/)
+      server?.close()
+      const noTurn = await decide(oneHour, ok('9'), (url) => {
+        vmFiles(url)
+        bootedAgo(2 * HOUR)
+      })
+      expect(noTurn).toMatch(/idle 720\ds since boot reached the limit 3600s \(1 hours\); stopping the VM/)
+    })
+
+    it('skips the check when the uptime is unreadable', async () => {
+      const out = await decide(oneHour, ok('9'), vmFiles)
+      expect(out).toContain('uptime unreadable; check skipped')
+      expect(out).not.toContain('stopping the VM')
+    })
   })
 })

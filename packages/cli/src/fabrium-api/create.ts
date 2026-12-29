@@ -26,7 +26,7 @@ export interface CreateRequest {
   agent: string
   name: string
   instanceType?: string
-  /** Hours of uptime after which the VM stops itself. */
+  /** Idle hours (no agent turn) after which the VM stops itself. */
   autoStopHours?: number
   havenApiKey: string
   github?: GithubAccess
