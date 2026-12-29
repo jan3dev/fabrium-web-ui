@@ -61,8 +61,8 @@ function StartForm({
         <DialogTitle>Start {vm.name}?</DialogTitle>
         <DialogDescription>
           {fixed
-            ? `It stops itself after ${initialAutoStopHours(vm.auto_stop_hours)} hours. Recreate the VM to change that.`
-            : "Choose how long the VM runs before it stops itself."}
+            ? `It stops itself after ${initialAutoStopHours(vm.auto_stop_hours)} hours without an agent turn. Recreate the VM to change that.`
+            : "Choose how long the VM stays up without an agent turn before it stops itself."}
         </DialogDescription>
       </DialogHeader>
       {fixed ? null : (

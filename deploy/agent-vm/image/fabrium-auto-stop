@@ -1,11 +1,13 @@
 #!/bin/sh
-# Stop this VM after N hours of uptime (0: never); fabrium-auto-stop.timer runs this every 5 minutes.
+# Stop this VM after N idle hours (0: never); fabrium-auto-stop.timer runs this every 5 minutes.
+# Idle: no agent turn since the later of boot and the mtime of /var/lib/fabrium/agent-activity,
+# which the agent touches while it runs a turn.
 # N: the control plane, else its last kept answer, else the instance tag, else 12. See "Auto-stop
 # rules" in deploy/README.md.
 #   --dry-run                          print the decision, do not stop
-#   FABRIUM_AUTO_STOP_LIMIT_SECONDS=S  stop after S seconds of uptime instead (tests)
+#   FABRIUM_AUTO_STOP_LIMIT_SECONDS=S  stop after S idle seconds instead (tests)
 #   FABRIUM_AUTO_STOP_IMDS=URL         IMDS base URL (tests)
-#   FABRIUM_AUTO_STOP_DIR=DIR          prefix of /etc/fabrium and /var/lib/fabrium (tests)
+#   FABRIUM_AUTO_STOP_DIR=DIR          prefix of /etc/fabrium, /var/lib/fabrium and /proc (tests)
 set -u
 
 TAG=fabrium:auto-stop-hours
@@ -15,6 +17,7 @@ ROOT=${FABRIUM_AUTO_STOP_DIR:-}
 TOKEN_FILE=$ROOT/etc/fabrium/vm-token
 URL_FILE=$ROOT/etc/fabrium/control-plane-url
 KEPT=$ROOT/var/lib/fabrium/auto-stop-hours
+ACTIVITY=$ROOT/var/lib/fabrium/agent-activity
 
 dry_run=0
 [ "${1:-}" = "--dry-run" ] && dry_run=1
@@ -27,6 +30,7 @@ valid() {
     *) return 1 ;;
   esac
 }
+digits() { case "$1" in '' | *[!0-9]*) return 1 ;; esac; }
 
 # Prints the hours of the control plane. The token goes through stdin, not the command line.
 from_control_plane() {
@@ -82,13 +86,27 @@ if [ "$hours" -eq 0 ]; then
 fi
 
 limit=${FABRIUM_AUTO_STOP_LIMIT_SECONDS:-$((hours * 3600))}
-uptime=$(cut -d. -f1 /proc/uptime)
-if [ "$uptime" -lt "$limit" ]; then
-  say "uptime ${uptime}s is below the limit ${limit}s ($hours hours); no stop"
+uptime=$(cut -d. -f1 "$ROOT/proc/uptime" 2>/dev/null)
+if ! digits "$uptime"; then
+  say "uptime unreadable; check skipped" always
+  exit 0
+fi
+now=$(date +%s)
+last=$((now - uptime))
+since="boot"
+# A turn before boot does not count: a started VM gets the full limit. A turn in the future would
+# turn auto-stop off, so it does not count either.
+if turn=$(date -r "$ACTIVITY" +%s 2>/dev/null) && [ "$turn" -gt "$last" ] && [ "$turn" -le "$now" ]; then
+  last=$turn
+  since="the last agent turn"
+fi
+idle=$((now - last))
+if [ "$idle" -lt "$limit" ]; then
+  say "idle ${idle}s since $since is below the limit ${limit}s ($hours hours); no stop"
   exit 0
 fi
 
-say "uptime ${uptime}s reached the limit ${limit}s ($hours hours); stopping the VM" always
+say "idle ${idle}s since $since reached the limit ${limit}s ($hours hours); stopping the VM" always
 [ "$dry_run" -eq 1 ] && exit 0
 # The guest power-off ends in the EC2 state "stopped" (the default shutdown behavior).
 exec systemctl poweroff

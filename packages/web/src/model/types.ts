@@ -227,7 +227,7 @@ export interface Vm {
   /** RFC 3339, UTC. EC2 resets it at each start. */
   launched_at: string;
   setup: VmSetup;
-  /** Hours of uptime after which the VM stops itself; null or absent when unknown. */
+  /** Idle hours (no agent turn) after which the VM stops itself; null or absent when unknown. */
   auto_stop_hours?: number | null;
   /** The agents of the VM, sorted by name. Only the live VM of a name has agents. */
   agents: { id: string; name: string; agent_id: string }[];

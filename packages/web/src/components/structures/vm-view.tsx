@@ -49,7 +49,7 @@ interface VmViewProps {
   busyIds: ReadonlySet<string>;
   /** Start comes with the auto-stop hours chosen in its dialog. Update credentials opens its dialog. */
   onAction: (vm: Vm, action: VmAction, autoStopHours?: number) => void;
-  /** Sets the hours of uptime after which the VM stops itself. */
+  /** Sets the idle hours (no agent turn) after which the VM stops itself. */
   onSetAutoStop: (vm: Vm, hours: number) => void;
   onRetry: () => void;
 }
@@ -359,7 +359,7 @@ function VmRow({
   );
 }
 
-/** "Auto-stop [N] hs [Set]": the hours of uptime after which the VM stops itself. */
+/** "Auto-stop [N] hs [Set]": the idle hours (no agent turn) after which the VM stops itself. */
 function AutoStopControl({
   vm,
   busy,

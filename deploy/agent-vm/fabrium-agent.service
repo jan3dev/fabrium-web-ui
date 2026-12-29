@@ -10,6 +10,8 @@ EnvironmentFile=${ZOOID_HOME}/.env
 # The agent secrets. A new bundle overwrites .env, not this file. "-" makes the
 # file optional. systemd reads it last, so its values win over .env.
 EnvironmentFile=-${ZOOID_HOME}/secrets.env
+# zooid touches it during agent turns; the auto-stop watcher stops the VM when it is idle.
+Environment=FABRIUM_ACTIVITY_FILE=/var/lib/fabrium/agent-activity
 ExecStart=${NODE_BIN} ${REPO_DIR}/packages/cli/dist/bin.js start --data ./data
 Restart=always
 RestartSec=5

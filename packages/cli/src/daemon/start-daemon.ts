@@ -59,6 +59,7 @@ import { PreviewHub } from '../previews/hub.js'
 import { previewOriginProblem } from '../previews/protocol.js'
 import { PreviewSupervisor, type PreviewAgent, type PreviewStartInput } from '../previews/supervisor.js'
 import { startTunnelClient, type TunnelClient } from '../previews/tunnel-client.js'
+import { activityHeartbeat } from './activity-heartbeat.js'
 import { loadCustomVerifiers } from './load-custom-verifiers.js'
 import { joinTriggerRooms } from './trigger-rooms.js'
 import { ignoredHooksWarning } from './ignored-hooks.js'
@@ -174,6 +175,13 @@ export async function startDaemon(opts: StartDaemonOpts = {}): Promise<DaemonHan
     dataDir,
     daemonHome: process.env.HOME,
   })
+  // Set on an agent VM (deploy/agent-vm/fabrium-agent.service): its auto-stop counts idle time from the last turn.
+  const activityFile = process.env.FABRIUM_ACTIVITY_FILE
+  if (activityFile) {
+    const heartbeat = activityHeartbeat(activityFile)
+    const prompt = registry.prompt.bind(registry)
+    registry.prompt = (name, input) => heartbeat.track(prompt(name, input))
+  }
   const agentNames = Object.keys(config.agents)
 
   installPiExtensions({

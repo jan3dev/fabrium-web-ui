@@ -157,6 +157,11 @@ log "Repo at $SHA"
 # --- Auto-stop watcher ----------------------------------------------------
 # The image has one; this copy follows the commit, so a VM gets watcher fixes without a new image.
 sudo install -m 0755 "$REPO_DIR/deploy/agent-vm/image/fabrium-auto-stop" /usr/local/sbin/fabrium-auto-stop
+# The agent touches this file during its turns; the watcher counts idle time from its mtime.
+ACTIVITY_FILE=/var/lib/fabrium/agent-activity
+sudo install -d -m 0755 /var/lib/fabrium
+sudo touch "$ACTIVITY_FILE"
+sudo chown "$(id -un)" "$ACTIVITY_FILE"
 
 # --- Build the CLI (not the web UI) ----------------------------------------
 # prepare-image.sh and this script write the commit of the last build in dist/.commit.

@@ -49,7 +49,7 @@ export function AutoStopField({
         disabled={disabled}
       />
       <p id={`${id}-hint`} className="text-caption1 text-text-tertiary">
-        The VM stops itself after this many hours of uptime.
+        The VM stops itself after this many hours without an agent turn.
       </p>
     </div>
   );
