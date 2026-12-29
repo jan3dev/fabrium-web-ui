@@ -1,3 +1,4 @@
+import { IDENTIFIER } from "./fabrium-artifact";
 import { ARTIFACT_KINDS, type ArtifactKind, type ArtifactPin } from "@/model/types";
 
 /**
@@ -11,7 +12,6 @@ const MAX_TITLE = 120;
 const ROOM_ID = /^![^\s]{1,254}$/;
 const EVENT_ID = /^\$[^\s]{1,254}$/;
 /** The daemon's artifact identifier rule (`transport-matrix/src/artifacts.ts`). */
-const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 
 /** One artifact's identity: its room, thread and identifier. */
 export const pinKey = (p: Pick<ArtifactPin, "roomId" | "threadId" | "identifier">) =>

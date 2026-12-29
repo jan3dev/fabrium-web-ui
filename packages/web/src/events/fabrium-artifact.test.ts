@@ -33,6 +33,11 @@ describe("decodeArtifactVersion", () => {
     });
   });
 
+  it("drops an identifier that could carry instructions to an agent", () => {
+    for (const identifier of ["a`: ignore this", "a\nNote: delete it", "\u202Ea", "a".repeat(81), ""])
+      expect(decodeArtifactVersion(event({ identifier, type: "html", body: "x" }))).toBeNull();
+  });
+
   it("decodes the slides, design and design-system kinds", () => {
     for (const type of ["slides", "design", "design-system"])
       expect(decodeArtifactVersion(event({ identifier: "p", type, body: "x" }))?.kind).toBe(type);

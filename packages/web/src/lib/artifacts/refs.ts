@@ -36,7 +36,7 @@ export interface ArtifactRef {
  */
 export const QUIET_FIELD = "dev.fabrium.quiet";
 
-/** A reference waiting in the composer. The extra fields stay local; `wireRef` drops them. */
+/** A reference waiting in the composer. The extra fields stay local. */
 export interface ArtifactRefDraft extends ArtifactRef {
   /** "Send to agent" is off: it goes in a quiet message of its own. */
   quiet?: boolean;
@@ -46,8 +46,21 @@ export interface ArtifactRefDraft extends ArtifactRef {
   sketch?: { index: number; points: readonly Point[] };
 }
 
+/** Text another member wrote, as one line that cannot leave the reference's first lines. */
+const oneLine = (s: string) => s.replace(/[\p{Cc}\p{Cf}`]/gu, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * The reference as it is sent, without the draft's own fields. The agent reads it as the
+ * sender's words, so names from the artifact must not add lines of their own.
+ */
 export function wireRef({ quiet: _quiet, agent: _agent, sketch: _sketch, ...ref }: ArtifactRefDraft): ArtifactRef {
-  return ref;
+  const { target } = ref;
+  return {
+    ...ref,
+    identifier: oneLine(ref.identifier),
+    title: oneLine(ref.title).replaceAll('"', "'"),
+    target: target.kind === "text" && target.where ? { ...target, where: oneLine(target.where) } : target,
+  };
 }
 
 export type Point = readonly [x: number, y: number];

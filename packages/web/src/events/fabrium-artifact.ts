@@ -20,6 +20,9 @@ export type DecodedArtifact = Pick<
   basedOn?: string;
 };
 
+/** What the daemon accepts. Agents read identifiers in requests, so no other text may pass as one. */
+export const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+
 /** Untrusted text → one line for the version list, or undefined. */
 export function summaryLine(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -31,7 +34,7 @@ export function summaryLine(raw: unknown): string | undefined {
 export function decodeArtifactVersion(ev: MatrixEvent): DecodedArtifact | null {
   if (ev.getType() !== ArtifactEventType) return null;
   const c = ev.getContent() as Record<string, unknown>;
-  if (typeof c.identifier !== "string" || !c.identifier) return null;
+  if (typeof c.identifier !== "string" || !IDENTIFIER.test(c.identifier)) return null;
   if (!ARTIFACT_KINDS.includes(c.type as ArtifactKind)) return null;
   const body = typeof c.body === "string" ? c.body : undefined;
   const mxc =
