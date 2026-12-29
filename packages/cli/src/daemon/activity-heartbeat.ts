@@ -5,13 +5,15 @@ export interface ActivityHeartbeat {
   track<T>(work: Promise<T>): Promise<T>
 }
 
+const INTERVAL_MS = 60_000
+
 /**
  * The mtime of `file` is the time of the last agent activity, which the VM auto-stop watcher
  * (deploy/agent-vm/image/fabrium-auto-stop) reads as the start of the idle time. It is touched
- * when a turn starts, every `intervalMs` while any turn runs, and when a turn ends. A turn
- * never fails because of the file: the first error is logged, and the others are dropped.
+ * when a turn starts, every minute while any turn runs, and when a turn ends. A turn never
+ * fails because of the file: the first error is logged, and the others are dropped.
  */
-export function activityHeartbeat(file: string, intervalMs = 60_000): ActivityHeartbeat {
+export function activityHeartbeat(file: string): ActivityHeartbeat {
   let running = 0
   let timer: NodeJS.Timeout | undefined
   let warned = false
@@ -31,7 +33,7 @@ export function activityHeartbeat(file: string, intervalMs = 60_000): ActivityHe
     async track(work) {
       touch()
       if (running++ === 0) {
-        timer = setInterval(touch, intervalMs)
+        timer = setInterval(touch, INTERVAL_MS)
         timer.unref()
       }
       try {

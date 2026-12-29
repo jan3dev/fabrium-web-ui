@@ -431,7 +431,10 @@ Auto-stop rules:
   `/var/lib/fabrium/agent-activity` at its start, every minute, and at its end (`FABRIUM_ACTIVITY_FILE` in
   `fabrium-agent.service`; `provision.sh` creates the file, owned by the agent user). A turn includes its wait
   for an approval. The idle time runs from the later of the file's mtime and the boot, so a started VM gets
-  the full hours. An SSH session, a container, or CPU load without a turn does not count.
+  the full hours. An mtime in the future does not count. An SSH session, a container, or CPU load without a
+  turn does not count. Each run of `provision.sh` touches the file, so an update also restarts the idle time.
+- A turn that never ends keeps the VM up: an approval nobody answers (an agent without
+  `approval_timeout_ms` waits forever) or a hung agent. Answer or cancel the approval, or stop the VM.
 - The watcher asks the control plane with the VM token that the bootstrap payload writes to
   `/etc/fabrium/vm-token` (root only; the URL is in `/etc/fabrium/control-plane-url`). It keeps the last answer
   in `/var/lib/fabrium/auto-stop-hours` and uses it while the control plane does not answer.

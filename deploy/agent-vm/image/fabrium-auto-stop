@@ -94,8 +94,9 @@ fi
 now=$(date +%s)
 last=$((now - uptime))
 since="boot"
-# A turn before boot does not count: a started VM gets the full limit.
-if turn=$(date -r "$ACTIVITY" +%s 2>/dev/null) && [ "$turn" -gt "$last" ]; then
+# A turn before boot does not count: a started VM gets the full limit. A turn in the future would
+# turn auto-stop off, so it does not count either.
+if turn=$(date -r "$ACTIVITY" +%s 2>/dev/null) && [ "$turn" -gt "$last" ] && [ "$turn" -le "$now" ]; then
   last=$turn
   since="the last agent turn"
 fi

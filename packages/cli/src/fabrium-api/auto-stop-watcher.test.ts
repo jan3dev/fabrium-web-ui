@@ -194,6 +194,15 @@ describe('fabrium-auto-stop', () => {
       expect(noTurn).toMatch(/idle 720\ds since boot reached the limit 3600s \(1 hours\); stopping the VM/)
     })
 
+    it('ignores an agent turn dated in the future', async () => {
+      const out = await decide(oneHour, ok('9'), (url) => {
+        vmFiles(url)
+        bootedAgo(2 * HOUR)
+        lastTurnAgo(-HOUR)
+      })
+      expect(out).toMatch(/idle 720\ds since boot reached the limit 3600s \(1 hours\); stopping the VM/)
+    })
+
     it('skips the check when the uptime is unreadable', async () => {
       const out = await decide(oneHour, ok('9'), vmFiles)
       expect(out).toContain('uptime unreadable; check skipped')
