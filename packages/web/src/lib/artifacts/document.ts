@@ -87,7 +87,8 @@ function isEditable(t: Token): boolean {
   if (t.type === "del") return t.raw.startsWith("~~");
   if (t.type === "text") return !/\[\^[^\]\s]+\]/.test(t.raw);
   // The editor writes three backticks and keeps only the first word of the language.
-  if (t.type === "code") return !t.text.includes("```") && !/\s/.test(t.lang ?? "");
+  // The editor reads `fab-raw` as a wrapped block, so a user's own block with that language is wrapped too.
+  if (t.type === "code") return !t.text.includes("```") && !/\s/.test(t.lang ?? "") && t.lang !== RAW_BLOCK;
   // `[text][ref]` needs its definition, which can sit anywhere in the document.
   // The editor drops a link with no address or with a scheme it does not know (`matrix:`).
   if (t.type === "link")

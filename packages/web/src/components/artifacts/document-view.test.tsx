@@ -37,6 +37,19 @@ describe("useDocumentEditor", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it.each([
+    "```fab-raw\n# not a heading *x*\n```",
+    "~~~fab-raw\n# not a heading *x*\n~~~",
+    "- one\n\n  ```fab-raw\n  # not a heading *x*\n  ```",
+    "> ```fab-raw\n> # not a heading *x*\n> ```",
+  ])("keeps the fences of a user's own fab-raw block: %j", (block) => {
+    const onChange = vi.fn();
+    const text = `Intro\n\n${block}\n\nOutro`;
+    render(wrap(<Editing value={text} onChange={onChange} />));
+    act(() => void editor!.commands.insertContentAt(1, "Z"));
+    expect(onChange).toHaveBeenLastCalledWith(`Z${text}`);
+  });
+
   it("keeps a link and bold on inline code", () => {
     const onChange = vi.fn();
     const text = "Draft\n\nSee [`a.ts`](https://x.y) and **`b`** and *`c`* and ~~`d`~~.";

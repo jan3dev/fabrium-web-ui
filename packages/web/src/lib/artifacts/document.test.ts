@@ -66,6 +66,10 @@ describe("toEditorMarkdown", () => {
     ["HTML", "<details><summary>More</summary>x</details>"],
     ["tasks", "- [ ] one\n- [x] two"],
     ["a code block that holds a fence", "````md\n```ts\nx\n```\n````"],
+    ["a code block in the raw block's language", "```fab-raw\n# x\n```"],
+    ["the same with tildes", "~~~fab-raw\n# x\n~~~"],
+    ["the same in a list", "- a\n\n  ```fab-raw\n  # x\n  ```"],
+    ["the same in a quote", "> ```fab-raw\n> # x\n> ```"],
   ])("wraps %s whole", (_name, block) => {
     const out = toEditorMarkdown(`before\n\n${block}\n\nafter\n`);
     expect(out).toContain(`fab-raw\n${block}\n`);
