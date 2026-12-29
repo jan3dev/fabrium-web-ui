@@ -1,7 +1,7 @@
 // Derived from Buzz (Apache-2.0, © Block, Inc.): desktop/src/features/messages/ui/FormattingToolbar.tsx. Modified.
 import * as React from "react";
 import { TextSelection } from "@tiptap/pm/state";
-import type { Editor } from "@tiptap/react";
+import type { ChainedCommands, Editor } from "@tiptap/react";
 
 import {
   BoldIcon,
@@ -14,12 +14,14 @@ import {
   SquareCodeIcon,
   StrikethroughIcon,
 } from "@/components/icons";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { LinkForm } from "./link-form";
 
 type ActiveStates = Record<
   | "bold"
@@ -48,28 +50,14 @@ function getActiveStates(editor: Editor): ActiveStates {
   };
 }
 
-/** Ask for a URL and link the selection, or unlink the link under the caret. */
-function toggleLink(editor: Editor) {
-  if (editor.isActive("link")) {
-    editor.chain().focus().extendMarkRange("link").unsetLink().run();
-    return;
-  }
-  const url = window.prompt("Link URL");
-  if (!url) return;
-  const { from, to } = editor.state.selection;
-  if (from === to) {
-    editor
-      .chain()
-      .focus()
-      .insertContent({
-        type: "text",
-        text: url,
-        marks: [{ type: "link", attrs: { href: url } }],
-      })
+/** Link the selection or the link under the caret to `href`; with neither, insert the address as a link. */
+function saveLink(chain: ChainedCommands, editor: Editor, href: string) {
+  if (editor.isActive("link")) chain.extendMarkRange("link").setLink({ href }).run();
+  else if (editor.state.selection.empty)
+    chain
+      .insertContent({ type: "text", text: href.replace(/^mailto:/i, ""), marks: [{ type: "link", attrs: { href } }] })
       .run();
-  } else {
-    editor.chain().focus().setLink({ href: url }).run();
-  }
+  else chain.setLink({ href }).run();
 }
 
 /**
@@ -88,6 +76,7 @@ export const FormattingToolbar = React.memo(function FormattingToolbar({
     anchor: number;
     head: number;
   } | null>(null);
+  const [linkOpen, setLinkOpen] = React.useState(false);
   const [active, setActive] = React.useState<ActiveStates | null>(() =>
     editor ? getActiveStates(editor) : null,
   );
@@ -176,10 +165,8 @@ export const FormattingToolbar = React.memo(function FormattingToolbar({
       Icon: LinkIcon,
       label: "Link",
       active: active.link,
-      run: () => {
-        chain()?.run();
-        toggleLink(editor);
-      },
+      // Its trigger opens the form.
+      run: undefined,
     },
     {
       Icon: ListIcon,
@@ -203,35 +190,71 @@ export const FormattingToolbar = React.memo(function FormattingToolbar({
 
   return (
     <div className="flex items-center gap-0.5">
-      {items.map(({ Icon, label, shortcut, active: on, run }) => (
-        <Tooltip key={label} disableHoverableContent>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              aria-label={label}
-              aria-pressed={on}
-              disabled={disabled}
-              onClick={run}
-              onMouseDown={captureSelection}
-              className={cn(
-                "inline-flex size-7 min-w-7 items-center justify-center rounded-utility transition-colors",
-                "hover:bg-surface-secondary hover:text-text-primary",
-                "focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none",
-                "disabled:pointer-events-none disabled:opacity-50",
-                "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
-                on
-                  ? "bg-surface-selected text-text-primary"
-                  : "bg-transparent text-text-secondary",
-              )}
+      {items.map(({ Icon, label, shortcut, active: on, run }) => {
+        const button = (
+          <button
+            type="button"
+            aria-label={label}
+            aria-pressed={on}
+            disabled={disabled}
+            onClick={run}
+            onMouseDown={captureSelection}
+            className={cn(
+              "inline-flex size-7 min-w-7 items-center justify-center rounded-utility transition-colors",
+              "hover:bg-surface-secondary hover:text-text-primary",
+              "focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none",
+              "disabled:pointer-events-none disabled:opacity-50",
+              "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+              on
+                ? "bg-surface-selected text-text-primary"
+                : "bg-transparent text-text-secondary",
+            )}
+          >
+            <Icon />
+          </button>
+        );
+        const tooltip = (
+          <Tooltip key={label} disableHoverableContent>
+            <TooltipTrigger asChild>
+              {run ? button : <PopoverTrigger asChild>{button}</PopoverTrigger>}
+            </TooltipTrigger>
+            <TooltipContent>
+              {shortcut ? `${label} (${shortcut})` : label}
+            </TooltipContent>
+          </Tooltip>
+        );
+        if (run) return tooltip;
+        return (
+          <Popover key={label} open={linkOpen} onOpenChange={setLinkOpen}>
+            {tooltip}
+            <PopoverContent
+              data-link-form
+              aria-label="Link"
+              // The selection tray around it cancels mouse presses, and the field needs them.
+              onMouseDown={(e) => e.stopPropagation()}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                pendingSelectionRef.current = null;
+                // Back to the text, unless the user went to another field.
+                if (document.activeElement === document.body) editor.commands.focus();
+              }}
             >
-              <Icon />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {shortcut ? `${label} (${shortcut})` : label}
-          </TooltipContent>
-        </Tooltip>
-      ))}
+              <LinkForm
+                href={active.link ? String(editor.getAttributes("link").href ?? "") : ""}
+                onSave={(href) => {
+                  const c = chain();
+                  if (c) saveLink(c, editor, href);
+                  setLinkOpen(false);
+                }}
+                onRemove={() => {
+                  chain()?.extendMarkRange("link").unsetLink().run();
+                  setLinkOpen(false);
+                }}
+              />
+            </PopoverContent>
+          </Popover>
+        );
+      })}
     </div>
   );
 });

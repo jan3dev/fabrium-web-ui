@@ -102,6 +102,7 @@ export {
   SendHorizontal as SendIcon,
   Settings as SettingsIcon,
   Shapes as ShapesIcon,
+  Share2 as ShareIcon,
   ShieldCheck as ShieldCheckIcon,
   Smartphone as PhoneIcon,
   Smile as SmileIcon,

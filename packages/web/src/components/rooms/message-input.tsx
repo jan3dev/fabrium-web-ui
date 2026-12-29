@@ -302,8 +302,8 @@ export const MessageInput = forwardRef<MessageInputHandle, MessageInputProps>(
         ) {
           return prev;
         }
-        if (prev?.mode !== next?.mode || prev?.start !== next?.start)
-          setActiveIdx(0);
+        // A new query gives a new list: its best match is first, and the old row may not exist.
+        setActiveIdx(0);
         return next;
       });
     }

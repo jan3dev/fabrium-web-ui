@@ -18,6 +18,7 @@ import { Register } from "./components/auth/register";
 import { AgentsRoute } from "./components/structures/agents-page";
 import { FactoryRoute } from "./components/structures/factory-page";
 import { ArtifactsRoute } from "./components/structures/artifacts-page";
+import { NewDocumentRoute } from "./components/structures/document-page";
 import { SearchPageRoute } from "./components/structures/search-page";
 import { LobbyRoute } from "./components/structures/lobby";
 import { InboxRoute } from "./components/structures/inbox/inbox-view";
@@ -148,6 +149,7 @@ function AppRoutes({ config }: { config: AppConfig }) {
         <Route path="agents" element={<AgentsRoute />} />
         <Route path="factory" element={<FactoryRoute />} />
         <Route path="artifacts" element={<ArtifactsRoute />} />
+        <Route path="artifacts/new-document" element={<NewDocumentRoute />} />
       </Route>
       <Route
         path="/login"

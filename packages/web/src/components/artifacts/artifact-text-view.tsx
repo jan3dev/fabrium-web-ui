@@ -1,22 +1,20 @@
-import DOMPurify from "dompurify";
-import { Marked } from "marked";
 import { useMemo, useRef } from "react";
 import { FormattedMessageBody } from "@/components/timeline/formatted-message-body";
+import { documentHtml } from "@/lib/artifacts/document";
 import { MAX_REF_SNIPPET, type ArtifactRefTarget } from "@/lib/artifacts/refs";
 import { cn } from "@/lib/utils";
 
-const markdown = new Marked({ gfm: true });
 const BLOCKS = "h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,table";
 const PICKED = "data-fab-picked";
 
 type TextTarget = Extract<ArtifactRefTarget, { kind: "text" }>;
 
-function clip(s: string): string {
+export function clip(s: string): string {
   return s.trim().slice(0, MAX_REF_SNIPPET);
 }
 
 /** The nearest heading at or before `el` inside `root`: the section a passage sits in. */
-function sectionOf(root: HTMLElement, el: Element): string | undefined {
+export function sectionOf(root: HTMLElement, el: Element): string | undefined {
   let found: string | undefined;
   for (const h of root.querySelectorAll("h1,h2,h3,h4,h5,h6")) {
     if (
@@ -36,7 +34,7 @@ function lineOf(node: Node | null): number | null {
 }
 
 /**
- * A markdown document or source code, rendered in the page (not the frame):
+ * Markdown text or source code (an open document is `DocumentView`), rendered in the page (not the frame):
  * it is not executed, and it should follow the theme. While annotating, a
  * text selection or a click on a block (markdown) or line (code) is reported.
  */
@@ -55,11 +53,7 @@ export function ArtifactTextView({
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const html = useMemo(
-    () =>
-      kind === "markdown"
-        ? // No images: a remote src would load from the app's origin.
-        DOMPurify.sanitize(markdown.parse(text, { async: false }), { FORBID_TAGS: ["img"] })
-        : "",
+    () => (kind === "markdown" ? documentHtml(text) : ""),
     [kind, text],
   );
   const lines = useMemo(

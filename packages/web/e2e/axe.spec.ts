@@ -147,6 +147,17 @@ for (const theme of ["light", "dark"] as const) {
         '<body><section data-name="Intro" data-duration="2000"><h1 data-tweak="headline">Hello</h1></section><section data-name="Outro"><h1>Bye</h1></section></body></html>',
       "m.relates_to": { rel_type: "m.thread", event_id: motionRoot },
     });
+    // A document: its contents list, its editor and the comment form.
+    const planRoot = await daemon.sendText(roomId, "Write the plan");
+    await (
+      daemon.agentClient.sendEvent as (r: string, t: string, c: Record<string, unknown>) => Promise<unknown>
+    )(roomId, "dev.fabrium.artifact.version", {
+      identifier: "plan",
+      type: "markdown",
+      title: "Plan",
+      body: "# Plan\n\nShip in March.\n\n| Phase | Owner |\n|---|---|\n| Beta | Ana |\n\n## Next steps\n\n- Book the venue",
+      "m.relates_to": { rel_type: "m.thread", event_id: planRoot },
+    });
     await daemon.sendApprovalRequest(roomId, {
       sessionId: "s-axe",
       toolCallId: "tc-axe",
@@ -470,6 +481,19 @@ for (const theme of ["light", "dark"] as const) {
     );
     await sweep("/invites", () => page.getByRole("main").waitFor());
     // The new-job cards, and the grid with a thumbnail, a placeholder and the open card menu.
+    await sweep(`${room}?thread=${encodeURIComponent(planRoot)}&artifact=plan`, async () => {
+      await page.getByRole("button", { name: "Show the table of contents" }).focus();
+      await page.getByTestId("document-toc").getByRole("link", { name: "Next steps" }).waitFor();
+    });
+    await sweep(`${room}?thread=${encodeURIComponent(planRoot)}&artifact=plan`, async () => {
+      await page.getByTestId("document-dock").waitFor();
+      await page.getByTestId("artifact-markdown").getByText("Ship in March.").dblclick({ position: { x: 5, y: 8 } });
+      await page.getByTestId("selection-toolbar").getByRole("button", { name: "Comment" }).click();
+      await page.getByTestId("comment-popover").waitFor();
+    });
+    await sweep("/artifacts/new-document", async () => {
+      await page.getByRole("textbox", { name: "Document text" }).waitFor();
+    });
     await sweep("/artifacts", async () => {
       await page.getByTestId("artifact-tile").filter({ hasText: "Deck" }).locator("img").waitFor();
       await page.getByRole("button", { name: "Board actions" }).click();

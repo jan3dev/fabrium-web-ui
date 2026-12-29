@@ -1,7 +1,7 @@
 import { type MatrixClient, createClient } from "matrix-js-sdk";
 import type { IStore } from "matrix-js-sdk/lib/store";
 import { clearThumbnails } from "@/lib/artifacts/thumbnail";
-import { sessionStorage_ } from "./storage";
+import { newDocumentKey, sessionStorage_ } from "./storage";
 import { createMatrixStore, createMemoryStore } from "./store";
 import type { Credentials } from "./login";
 
@@ -179,6 +179,8 @@ class MatrixClientPegImpl {
     }
     // Artifact thumbnails show room content too.
     await clearThumbnails().catch(() => undefined);
+    const me = this.client?.getUserId();
+    if (me) localStorage.removeItem(newDocumentKey(me));
     this.reset();
   }
 

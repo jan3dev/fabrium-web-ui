@@ -44,6 +44,11 @@ function renderTextWithMentions(text: string, roomId: string): ReactNode[] {
   );
 }
 
+/** One line of text with its mentions as pills and no links, for use inside a button. */
+export function MentionText({ text, roomId }: { text: string; roomId: string }) {
+  return <>{renderTextWithMentions(text, roomId)}</>;
+}
+
 /** A plain-text body with mentions and bare URLs turned into pills and links. */
 export function PlainMessageBody({ text, roomId }: { text: string; roomId: string }) {
   return (
@@ -68,6 +73,22 @@ export function PlainMessageBody({ text, roomId }: { text: string; roomId: strin
     </p>
   );
 }
+
+/** The type styles of formatted text, shared with the document editor. */
+export const PROSE = [
+  "prose prose-sm dark:prose-invert max-w-none min-w-0 break-words",
+  // Tighter vertical rhythm than the default `prose` for chat density,
+  // and re-bind the prose color tokens to the shadcn theme so the
+  // Reef palette stays consistent across light/dark.
+  "prose-p:my-1 prose-headings:mt-3 prose-headings:mb-1",
+  "prose-pre:my-2 prose-pre:overflow-x-auto prose-pre:max-w-full prose-pre:bg-muted prose-pre:text-foreground prose-pre:border prose-pre:border-border",
+  "prose-code:bg-muted prose-code:text-foreground prose-code:rounded-sm prose-code:px-1 prose-code:py-px prose-code:font-normal",
+  "prose-code:before:content-none prose-code:after:content-none",
+  "prose-a:text-accent-brand prose-a:underline prose-a:underline-offset-2",
+  "prose-blockquote:border-muted-foreground/40 prose-blockquote:text-muted-foreground prose-blockquote:not-italic",
+  "prose-hr:border-border",
+  "prose-strong:text-foreground prose-headings:text-foreground",
+].join(" ");
 
 interface Props {
   html: string;
@@ -104,20 +125,7 @@ export function FormattedMessageBody({ html, roomId }: Props) {
 
   return (
     <div
-      className={[
-        "prose prose-sm dark:prose-invert max-w-none min-w-0 break-words",
-        // Tighter vertical rhythm than the default `prose` for chat density,
-        // and re-bind the prose color tokens to the shadcn theme so the
-        // Reef palette stays consistent across light/dark.
-        "prose-p:my-1 prose-headings:mt-3 prose-headings:mb-1",
-        "prose-pre:my-2 prose-pre:overflow-x-auto prose-pre:max-w-full prose-pre:bg-muted prose-pre:text-foreground prose-pre:border prose-pre:border-border",
-        "prose-code:bg-muted prose-code:text-foreground prose-code:rounded-sm prose-code:px-1 prose-code:py-px prose-code:font-normal",
-        "prose-code:before:content-none prose-code:after:content-none",
-        "prose-a:text-accent-brand prose-a:underline prose-a:underline-offset-2",
-        "prose-blockquote:border-muted-foreground/40 prose-blockquote:text-muted-foreground prose-blockquote:not-italic",
-        "prose-hr:border-border",
-        "prose-strong:text-foreground prose-headings:text-foreground",
-      ].join(" ")}
+      className={PROSE}
     >
       {parse(clean, options)}
     </div>
