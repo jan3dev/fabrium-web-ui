@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IndexedDBStore, MemoryStore } from "matrix-js-sdk";
 import { MatrixClientPeg } from "./peg";
+import { newDocumentKey } from "./storage";
 import {
   resetStoreFactoryForTest,
   setStoreFactoryForTest,
@@ -127,8 +128,11 @@ describe("MatrixClientPeg", () => {
     setStoreFactoryForTest(() => store);
 
     MatrixClientPeg.set(creds);
+    const draft = newDocumentKey(MatrixClientPeg.get()!.getUserId()!);
+    localStorage.setItem(draft, "# Private");
     await MatrixClientPeg.logout();
 
+    expect(localStorage.getItem(draft)).toBeNull();
     expect(del).toHaveBeenCalled();
     expect(MatrixClientPeg.safeGet()).toBeNull();
   });

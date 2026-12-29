@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { MatrixClientPeg } from "@/client/peg";
+import { newDocumentKey } from "@/client/storage";
 import { useDocumentEditor } from "@/components/artifacts/document-editor";
 import { DocumentDock, DocumentView } from "@/components/artifacts/document-view";
 import { RoomPicker } from "@/components/dialogs/room-picker";
@@ -18,7 +19,6 @@ import type { LoggedInOutletContext } from "./logged-in-view";
 
 /** An empty heading: the editor shows it as the title's placeholder, above an empty paragraph. */
 const BLANK = "#";
-const draftKey = (userId: string) => `fabrium:new-document:v1:${userId}`;
 
 function readDraft(key: string): string {
   try {
@@ -46,7 +46,7 @@ export function NewDocumentRoute() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const me = MatrixClientPeg.safeGet()?.getUserId() ?? "";
-  const key = draftKey(me);
+  const key = newDocumentKey(me);
   const [text, setText] = useState(() => readDraft(key));
   const all = useRoomList();
   const rooms = useMemo(
@@ -127,7 +127,7 @@ export function NewDocumentRoute() {
         <div className="mr-auto">
           <h1 className="font-heading text-subtitle font-medium">New document</h1>
           {blank ? null : (
-            <p className="text-caption1 text-text-secondary">Draft: only in this browser until you save it to a room.</p>
+            <p className="text-caption1 text-text-secondary">Draft: only in this browser until you save it to a room. Sign-out deletes it.</p>
           )}
         </div>
         <div className="w-64 max-w-full">

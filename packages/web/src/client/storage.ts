@@ -42,4 +42,7 @@ export class LocalStorageAdapter implements StorageAdapter {
   }
 }
 
+/** The text of a new document that is not in a room yet. Sign-out deletes it. */
+export const newDocumentKey = (userId: string) => `fabrium:new-document:v1:${userId}`;
+
 export const sessionStorage_ = new LocalStorageAdapter("zoon");
