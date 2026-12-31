@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare an Ubuntu 24.04 VM to become an agent VM image: install Node 22, pnpm,
+# Prepare an Ubuntu 24.04 VM to become an agent VM image: install Node 24, pnpm,
 # opencode, gh, Docker CE and the render tools, build the zooid CLI at --ref, and install
 # image/ (the host hardening and the auto-stop watcher). It reads no bundle and installs no
 # agent service: provision.sh adds them on each VM made from the image.
@@ -11,7 +11,7 @@ REF=""
 ZOOID_HOME="${ZOOID_HOME:-$HOME/zooid}"
 REPO_URL="https://github.com/jan3dev/fabrium-web-ui.git"
 INSTALL_DOCKER=1
-NODE_VERSION=22.24.0 # same as deploy/Dockerfile
+NODE_VERSION=24.24.0 # same as deploy/Dockerfile
 PNPM_VERSION=12.30.1 # same as deploy/Dockerfile and provision.sh
 OPENCODE_DOCKERFILE="packages/runtime-docker/docker/agent-opencode/Dockerfile"
 # Render tools for exports the agent makes (DESIGN_MODES_SPEC.md §6.9). Each pin passed
@@ -24,7 +24,7 @@ usage() {
   cat <<USAGE
 Usage: prepare-image.sh --ref <commit|branch> [--repo-dir DIR] [--repo-url URL] [--no-docker]
 
-Prepares this VM to become an agent VM image. Installs Node 22, pnpm, opencode
+Prepares this VM to become an agent VM image. Installs Node 24, pnpm, opencode
 (the version that the agent-opencode image pins), gh, Docker CE and the render tools
 (Playwright with headless Chromium, ffmpeg, python-pptx), enables linger,
 and builds the zooid CLI at --ref. Reads no bundle and installs no service: run
@@ -82,7 +82,7 @@ else
   log "Installing Node $NODE_VERSION from the NodeSource apt repository"
   curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key |
     sudo gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
-  echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" |
+  echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" |
     sudo tee /etc/apt/sources.list.d/nodesource.list >/dev/null
   $APT update
   $APT install -y "nodejs=$NODE_VERSION-1nodesource1"

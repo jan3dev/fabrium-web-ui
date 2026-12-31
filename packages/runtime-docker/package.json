@@ -22,7 +22,7 @@
     "access": "public"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=24"
   },
   "scripts": {
     "build": "tsup",
@@ -35,10 +35,10 @@
     "@zooid/core": "workspace:^"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^24.0.0",
     "tsup": "^8.5.1",
     "tsx": "^4.21.0",
     "typescript": "^5.5.0",
-    "vitest": "^3.2.0"
+    "vitest": "^4.1.12"
   }
 }

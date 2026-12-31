@@ -19,12 +19,14 @@ vi.mock('@zooid/acp-client', async (orig) => {
   const real = (await orig()) as Record<string, unknown>
   return {
     ...real,
-    AcpClient: vi.fn().mockImplementation(() => ({
-      start: vi.fn().mockResolvedValue(undefined),
-      ensureSession: vi.fn().mockResolvedValue('acp-session-1'),
-      prompt: vi.fn().mockResolvedValue({ stopReason: 'end_turn' }),
-      stop: vi.fn().mockResolvedValue(undefined),
-    })),
+    AcpClient: vi.fn().mockImplementation(function () {
+      return {
+        start: vi.fn().mockResolvedValue(undefined),
+        ensureSession: vi.fn().mockResolvedValue('acp-session-1'),
+        prompt: vi.fn().mockResolvedValue({ stopReason: 'end_turn' }),
+        stop: vi.fn().mockResolvedValue(undefined),
+      }
+    }),
   }
 })
 

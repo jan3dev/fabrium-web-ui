@@ -1,6 +1,6 @@
 # agent-base
 
-Container base image for `DockerAcpRuntime`. Contains node 22, git, and
+Container base image for `DockerAcpRuntime`. Contains node 24, git, and
 CA certificates — nothing else. Each agent's ACP shim is invoked via
 `docker run --entrypoint <shim-command>`, so the image itself does not
 hard-code which CLI it hosts.

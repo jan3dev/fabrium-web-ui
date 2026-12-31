@@ -96,7 +96,7 @@ Every layer is open and replaceable.
 
 Zooid publishes a small set of base images on GHCR. Drop one into `zooid.yaml` under `container.image` and you're done:
 
-- `ghcr.io/zooid-ai/agent-base` — `node:22-slim` + git. The substrate.
+- `ghcr.io/zooid-ai/agent-base` — `node:24-slim` + git. The substrate.
 - `ghcr.io/zooid-ai/agent-claude-code` — agent-base + the Claude Code ACP shim.
 - `ghcr.io/zooid-ai/agent-codex` — agent-base + the Codex ACP shim.
 - `ghcr.io/zooid-ai/agent-opencode` — agent-base + opencode.
